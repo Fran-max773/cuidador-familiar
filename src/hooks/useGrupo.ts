@@ -39,14 +39,19 @@ function generarCodigo(): string {
   return `${palabra}-${num}`;
 }
 
-// Sube todos los datos locales a Supabase al crear un grupo
+// Sube todos los datos locales a Supabase al crear un grupo.
+// Con identificadores NUEVOS: si el móvil trae datos copiados de otro grupo ("Traer mis datos"), sus ids ya existen
+// en Supabase y el insert entero fallaba por duplicado (incidente 27-nov-2026: grupo creado vacío).
+// Los datos del dispositivo no se tocan (salvo las mediciones del familiar, que se quitan para no duplicarlas).
 async function migrarDatosLocales(grupoId: string, miNombre: string) {
+  const nuevoId = () => crypto.randomUUID();
+  const fallo = (tabla: string, error: unknown) => { if (error) console.error(`No se pudo subir ${tabla} al grupo:`, error); };
   try {
     const meds: Medicacion[] = JSON.parse(localStorage.getItem("cf_medicaciones") ?? "[]");
     if (meds.length) {
-      await supabase.from("medicaciones").insert(
+      const { error } = await supabase.from("medicaciones").insert(
         meds.map((m) => ({
-          id: m.id,
+          id: nuevoId(),
           grupo_id: grupoId,
           nombre: m.nombre,
           horas: m.horas,
@@ -56,13 +61,14 @@ async function migrarDatosLocales(grupoId: string, miNombre: string) {
           completadas_en: m.completadasEn,
         }))
       );
+      fallo("medicaciones", error);
     }
 
     const tareas: Tarea[] = JSON.parse(localStorage.getItem("cf_tareas") ?? "[]");
     if (tareas.length) {
-      await supabase.from("tareas").insert(
+      const { error } = await supabase.from("tareas").insert(
         tareas.map((t) => ({
-          id: t.id,
+          id: nuevoId(),
           grupo_id: grupoId,
           texto: t.texto,
           completada: t.completada,
@@ -70,15 +76,18 @@ async function migrarDatosLocales(grupoId: string, miNombre: string) {
           prioridad: t.prioridad,
           completada_por: t.completadaPor ?? "",
           asignada_a: t.asignadaA ?? "",
+          creada_por: t.creadaPor ?? "",
+          descartada: !!t.descartada,
         }))
       );
+      fallo("tareas", error);
     }
 
     const citas: Cita[] = JSON.parse(localStorage.getItem("cf_citas") ?? "[]");
     if (citas.length) {
-      await supabase.from("citas").insert(
+      const { error } = await supabase.from("citas").insert(
         citas.map((c) => ({
-          id: c.id,
+          id: nuevoId(),
           grupo_id: grupoId,
           tipo: c.tipo,
           titulo: c.titulo,
@@ -86,8 +95,10 @@ async function migrarDatosLocales(grupoId: string, miNombre: string) {
           hora: c.hora,
           lugar: c.lugar ?? "",
           notas: c.notas ?? "",
+          realizada: !!c.realizada,
         }))
       );
+      fallo("citas", error);
     }
 
     // Solo se suben las del familiar: las del cuidador u otras personas siguen privadas en el dispositivo
@@ -99,7 +110,7 @@ async function migrarDatosLocales(grupoId: string, miNombre: string) {
     if (delFamiliar.length) {
       const { error } = await supabase.from("mediciones").insert(
         delFamiliar.map((m) => ({
-          id: m.id,
+          id: nuevoId(),
           grupo_id: grupoId,
           tipo: m.tipo,
           valor: m.valor,
@@ -111,6 +122,7 @@ async function migrarDatosLocales(grupoId: string, miNombre: string) {
           notas: m.notas ?? "",
         }))
       );
+      fallo("mediciones", error);
       // Ya están en el grupo: quitarlas del dispositivo para que no aparezcan duplicadas
       if (!error) {
         const subidas = new Set(delFamiliar.map((m) => m.id));
