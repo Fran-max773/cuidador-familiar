@@ -4,13 +4,14 @@ import { useLocalStorage } from "./useLocalStorage";
 import { supabase } from "@/lib/supabase";
 import { getSesion } from "./useGrupo";
 import { avisarFalloGrupo } from "@/lib/grupoConfig";
+import { fechaLocal } from "@/lib/utils";
 import { aplicarInfo, guardarInfoToma } from "@/lib/tomas";
 import type { Medicacion } from "@/types";
 
-function hoyStr() { return new Date().toISOString().split("T")[0]; }
+function hoyStr() { return fechaLocal(); }
 function haceNDiasStr(n: number) {
   const d = new Date(); d.setDate(d.getDate() - n);
-  return d.toISOString().split("T")[0];
+  return fechaLocal(d);
 }
 function clave(fecha: string, hora: string) { return `${fecha}_${hora}`; }
 

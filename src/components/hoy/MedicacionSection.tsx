@@ -7,7 +7,7 @@ import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { BotonAnadir } from "@/components/ui/BotonAnadir";
 import { Modal } from "@/components/ui/Modal";
-import { cn } from "@/lib/utils";
+import { cn, fechaLocal } from "@/lib/utils";
 import { textoToma } from "@/lib/tomas";
 
 // ── Duraciones ──────────────────────────────────────────────────────────────
@@ -30,7 +30,7 @@ const ATAJOS_HORAS = [
 function sumarDias(base: string, dias: number): string {
   const d = new Date(base + "T00:00:00");
   d.setDate(d.getDate() + dias);
-  return d.toISOString().split("T")[0];
+  return fechaLocal(d);
 }
 
 function diasRestantes(fechaFin: string): number {
@@ -47,7 +47,7 @@ function diasAnteriores(n: number) {
   return Array.from({ length: n }, (_, i) => {
     const d = new Date();
     d.setDate(d.getDate() - (i + 1));
-    const fecha = d.toISOString().split("T")[0];
+    const fecha = fechaLocal(d);
     const etiqueta = i === 0
       ? `Ayer · ${d.getDate()} ${meses[d.getMonth()]}`
       : `Hace ${i + 1} días · ${d.getDate()} ${meses[d.getMonth()]}`;
@@ -62,7 +62,7 @@ export function MedicacionSection() {
   const [modalAbierto, setModalAbierto] = useState(false);
   const [correccionAbierta, setCorreccionAbierta] = useState(false);
   const [fechaElegida, setFechaElegida] = useState("");
-  const ayer = (() => { const d = new Date(); d.setDate(d.getDate() - 1); return d.toISOString().split("T")[0]; })();
+  const ayer = (() => { const d = new Date(); d.setDate(d.getDate() - 1); return fechaLocal(d); })();
   const [editandoId, setEditandoId]     = useState<string | null>(null);
   const [nombre, setNombre]             = useState("");
   const [horas, setHoras]               = useState<string[]>(["08:00"]);
@@ -70,7 +70,7 @@ export function MedicacionSection() {
   const [duracionIdx, setDuracionIdx]   = useState(2); // 1 mes por defecto
   const [fechaFinCustom, setFechaFinCustom] = useState("");
 
-  const hoyStr = new Date().toISOString().split("T")[0];
+  const hoyStr = fechaLocal();
 
   const abrirNuevo = () => {
     setEditandoId(null);

@@ -27,3 +27,8 @@ export function diasHasta(iso: string): number {
   const fecha = new Date(Number(year), Number(month) - 1, Number(day));
   return Math.round((fecha.getTime() - hoy.getTime()) / 86400000);
 }
+
+/** "AAAA-MM-DD" en hora local (toISOString() da la fecha UTC: en España, de 0:00 a 1:00/2:00 es el día anterior). */
+export function fechaLocal(d: Date = new Date()): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
