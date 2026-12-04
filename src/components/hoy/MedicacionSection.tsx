@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { BotonAnadir } from "@/components/ui/BotonAnadir";
 import { Modal } from "@/components/ui/Modal";
 import { cn } from "@/lib/utils";
+import { textoToma } from "@/lib/tomas";
 
 // ── Duraciones ──────────────────────────────────────────────────────────────
 
@@ -214,8 +215,11 @@ export function MedicacionSection() {
                         </span>
                         <Clock size={14} className="text-gray-400 flex-shrink-0" />
                         <span className="font-medium text-base">{hora}</span>
-                        <span className={cn("text-sm ml-auto", tomada ? "text-sage-600" : "text-gray-400")}>
-                          {tomada ? "Tomado" : "Pendiente"}
+                        <span className={cn("ml-auto text-right leading-tight", tomada ? "text-sage-600" : "text-gray-400")}>
+                          <span className="block text-sm">{tomada ? "Tomado" : "Pendiente"}</span>
+                          {tomada && textoToma(med.tomasInfo?.[`${hoyStr}_${hora}`], hoyStr) && (
+                            <span className="block text-xs">{textoToma(med.tomasInfo?.[`${hoyStr}_${hora}`], hoyStr)}</span>
+                          )}
                         </span>
                       </button>
                     );
@@ -276,8 +280,11 @@ export function MedicacionSection() {
                                   </span>
                                   <span className="flex-1 font-medium">{med.nombre}</span>
                                   <span className="text-gray-400 flex-shrink-0">{hora}</span>
-                                  <span className={cn("text-xs flex-shrink-0", tomada ? "text-sage-600" : "text-gray-400")}>
-                                    {tomada ? "Tomado" : "No marcado"}
+                                  <span className={cn("text-xs flex-shrink-0 text-right leading-tight", tomada ? "text-sage-600" : "text-gray-400")}>
+                                    <span className="block">{tomada ? "Tomado" : "No marcado"}</span>
+                                    {tomada && textoToma(med.tomasInfo?.[`${fecha}_${hora}`], fecha) && (
+                                      <span className="block">{textoToma(med.tomasInfo?.[`${fecha}_${hora}`], fecha)}</span>
+                                    )}
                                   </span>
                                 </button>
                               );
@@ -331,8 +338,11 @@ export function MedicacionSection() {
                                   </span>
                                   <span className="flex-1 font-medium">{med.nombre}</span>
                                   <span className="text-gray-400 flex-shrink-0">{hora}</span>
-                                  <span className={cn("text-xs flex-shrink-0", tomada ? "text-sage-600" : "text-gray-400")}>
-                                    {tomada ? "Tomado" : "No marcado"}
+                                  <span className={cn("text-xs flex-shrink-0 text-right leading-tight", tomada ? "text-sage-600" : "text-gray-400")}>
+                                    <span className="block">{tomada ? "Tomado" : "No marcado"}</span>
+                                    {tomada && textoToma(med.tomasInfo?.[`${fechaElegida}_${hora}`], fechaElegida) && (
+                                      <span className="block">{textoToma(med.tomasInfo?.[`${fechaElegida}_${hora}`], fechaElegida)}</span>
+                                    )}
                                   </span>
                                 </button>
                               );

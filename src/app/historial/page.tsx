@@ -4,6 +4,7 @@ import { Printer, Pill, ClipboardList, CalendarDays, Check, X, List, LayoutGrid,
 import { getSesion } from "@/hooks/useGrupo";
 import { supabase } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
+import { textoToma, aplicarInfo, guardarInfoToma } from "@/lib/tomas";
 import type { Medicacion, Tarea, Cita } from "@/types";
 
 // ── Tipos ─────────────────────────────────────────────────────────────────────
@@ -119,6 +120,7 @@ const fromDbCita = (r: any): Cita => ({
 const fromDbMed = (r: any): Medicacion => ({
   id: r.id, nombre: r.nombre, horas: r.horas ?? [], dosis: r.dosis ?? "",
   fechaInicio: r.fecha_inicio, fechaFin: r.fecha_fin, completadasEn: r.completadas_en ?? [],
+  tomasInfo: r.tomas_info ?? {},
 });
 
 // ── Sección Medicación ────────────────────────────────────────────────────────
@@ -199,7 +201,8 @@ function MesMedicacion({ med, mes, dias, abiertoInicial, onToggleToma }: {
                       tomada ? "bg-sage-100 text-sage-700" : "bg-red-50 text-red-500",
                       pendiente === clave && "ring-2 ring-sage-400"
                     );
-                    const contenido = <>{tomada ? <Check size={10} /> : <X size={10} />}{hora}</>;
+                    const detalle = tomada ? textoToma(med.tomasInfo?.[clave], dia) : "";
+                    const contenido = <>{tomada ? <Check size={10} /> : <X size={10} />}{hora}{detalle && <span className="text-sage-500">· {detalle}</span>}</>;
                     return editable ? (
                       <button
                         key={hora}
@@ -716,11 +719,14 @@ export default function HistorialPage() {
   const toggleToma: ToggleToma = async (medId, clave, tomar) => {
     const aplicar = (lista: string[]) =>
       tomar ? (lista.includes(clave) ? lista : [...lista, clave]) : lista.filter((k) => k !== clave);
-    setMeds((prev) => prev.map((m) => m.id === medId ? { ...m, completadasEn: aplicar(m.completadasEn) } : m));
+    const por = sesion?.miNombre ?? "";
+    setMeds((prev) => prev.map((m) => m.id === medId
+      ? { ...m, completadasEn: aplicar(m.completadasEn), tomasInfo: aplicarInfo(m.tomasInfo, clave, tomar, por) } : m));
     if (!sesion) {
       const todas: Medicacion[] = JSON.parse(localStorage.getItem("cf_medicaciones") ?? "[]");
       localStorage.setItem("cf_medicaciones", JSON.stringify(
-        todas.map((m) => m.id === medId ? { ...m, completadasEn: aplicar(m.completadasEn) } : m)
+        todas.map((m) => m.id === medId
+          ? { ...m, completadasEn: aplicar(m.completadasEn), tomasInfo: aplicarInfo(m.tomasInfo, clave, tomar, "") } : m)
       ));
       return;
     }
@@ -731,6 +737,7 @@ export default function HistorialPage() {
     await supabase.from("medicaciones").update({ completadas_en: nuevas })
       .eq("id", medId).eq("grupo_id", sesion.grupoId);
     setMeds((prev) => prev.map((m) => m.id === medId ? { ...m, completadasEn: nuevas } : m));
+    await guardarInfoToma(medId, sesion.grupoId, clave, tomar, sesion.miNombre);
   };
 
   const perfil = useMemo(() => {

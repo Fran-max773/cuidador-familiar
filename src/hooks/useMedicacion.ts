@@ -4,6 +4,7 @@ import { useLocalStorage } from "./useLocalStorage";
 import { supabase } from "@/lib/supabase";
 import { getSesion } from "./useGrupo";
 import { avisarFalloGrupo } from "@/lib/grupoConfig";
+import { aplicarInfo, guardarInfoToma } from "@/lib/tomas";
 import type { Medicacion } from "@/types";
 
 function hoyStr() { return new Date().toISOString().split("T")[0]; }
@@ -23,6 +24,7 @@ export function fromDb(r: any): Medicacion {
     fechaInicio: r.fecha_inicio,
     fechaFin: r.fecha_fin,
     completadasEn: r.completadas_en ?? [],
+    tomasInfo: r.tomas_info ?? {},
   };
 }
 
@@ -99,11 +101,11 @@ export function useMedicacion() {
         prev.map((m) => {
           if (m.id !== id) return m;
           const k = clave(hoy, hora);
+          const tomar = !m.completadasEn.includes(k);
           return {
             ...m,
-            completadasEn: m.completadasEn.includes(k)
-              ? m.completadasEn.filter((c) => c !== k)
-              : [...m.completadasEn, k],
+            completadasEn: tomar ? [...m.completadasEn, k] : m.completadasEn.filter((c) => c !== k),
+            tomasInfo: aplicarInfo(m.tomasInfo, k, tomar, ""),
           };
         })
       );
@@ -112,12 +114,13 @@ export function useMedicacion() {
     const med = medicacionesRemoto.find((m) => m.id === id);
     if (!med) return;
     const k = clave(hoy, hora);
-    const nuevas = med.completadasEn.includes(k)
-      ? med.completadasEn.filter((c) => c !== k)
-      : [...med.completadasEn, k];
+    const tomar = !med.completadasEn.includes(k);
+    const nuevas = tomar ? [...med.completadasEn, k] : med.completadasEn.filter((c) => c !== k);
     await supabase.from("medicaciones")
       .update({ completadas_en: nuevas })
       .eq("id", id).eq("grupo_id", sesion.grupoId);
+    const info = await guardarInfoToma(id, sesion.grupoId, k, tomar, sesion.miNombre);
+    if (info) setMedicacionesRemoto((prev) => prev.map((m) => m.id === id ? { ...m, tomasInfo: info } : m));
   };
 
   // ── Toggle para CUALQUIER FECHA (corrección de días anteriores) ────────────
@@ -128,11 +131,11 @@ export function useMedicacion() {
       setMedicacionesLocal((prev) =>
         prev.map((m) => {
           if (m.id !== id) return m;
+          const tomar = !m.completadasEn.includes(k);
           return {
             ...m,
-            completadasEn: m.completadasEn.includes(k)
-              ? m.completadasEn.filter((c) => c !== k)
-              : [...m.completadasEn, k],
+            completadasEn: tomar ? [...m.completadasEn, k] : m.completadasEn.filter((c) => c !== k),
+            tomasInfo: aplicarInfo(m.tomasInfo, k, tomar, ""),
           };
         })
       );
@@ -140,16 +143,18 @@ export function useMedicacion() {
     }
     const med = medicacionesRemoto.find((m) => m.id === id);
     if (!med) return;
-    const nuevas = med.completadasEn.includes(k)
-      ? med.completadasEn.filter((c) => c !== k)
-      : [...med.completadasEn, k];
+    const tomar = !med.completadasEn.includes(k);
+    const nuevas = tomar ? [...med.completadasEn, k] : med.completadasEn.filter((c) => c !== k);
     // Actualización optimista
     setMedicacionesRemoto((prev) =>
-      prev.map((m) => m.id === id ? { ...m, completadasEn: nuevas } : m)
+      prev.map((m) => m.id === id
+        ? { ...m, completadasEn: nuevas, tomasInfo: aplicarInfo(m.tomasInfo, k, tomar, sesion.miNombre) }
+        : m)
     );
     await supabase.from("medicaciones")
       .update({ completadas_en: nuevas })
       .eq("id", id).eq("grupo_id", sesion.grupoId);
+    await guardarInfoToma(id, sesion.grupoId, k, tomar, sesion.miNombre);
   };
 
   // ── CRUD ───────────────────────────────────────────────────────────────────

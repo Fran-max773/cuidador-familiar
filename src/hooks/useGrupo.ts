@@ -59,6 +59,9 @@ async function migrarDatosLocales(grupoId: string, miNombre: string) {
           fecha_inicio: m.fechaInicio,
           fecha_fin: m.fechaFin,
           completadas_en: m.completadasEn,
+          // Las tomas marcadas en este dispositivo las marcó quien crea el grupo
+          tomas_info: Object.fromEntries(Object.entries(m.tomasInfo ?? {})
+            .map(([k, v]) => [k, { ...v, por: v.por || miNombre }])),
         }))
       );
       fallo("medicaciones", error);
@@ -255,6 +258,17 @@ export function useGrupo() {
         supabase.from("mediciones").update({ persona: nuevo }).eq("grupo_id", g).eq("persona", viejo),
         supabase.from("mediciones").update({ registrada_por: nuevo }).eq("grupo_id", g).eq("registrada_por", viejo),
       ]);
+
+      // Quién marcó cada toma de medicación (va dentro de tomas_info, por medicamento)
+      const { data: medsInfo } = await supabase.from("medicaciones").select("id, tomas_info").eq("grupo_id", g);
+      await Promise.all((medsInfo ?? [])
+        .filter((m) => Object.values(m.tomas_info ?? {}).some((v) => (v as { por?: string }).por === viejo))
+        .map((m) => supabase.from("medicaciones").update({
+          tomas_info: Object.fromEntries(Object.entries(m.tomas_info ?? {}).map(([k, v]) => {
+            const t = v as { por: string; en: string };
+            return [k, t.por === viejo ? { ...t, por: nuevo } : t];
+          })),
+        }).eq("id", m.id).eq("grupo_id", g)));
 
       // Mediciones privadas de este dispositivo apuntadas con el nombre antiguo
       try {

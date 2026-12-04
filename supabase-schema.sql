@@ -116,3 +116,6 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE mediciones TO anon, authenticated;
 
 ALTER PUBLICATION supabase_realtime ADD TABLE mediciones;
 
+
+-- Migración 2026-12-05: quién marcó cada toma y cuándo ({"2026-12-05_09:00": {"por": "Rosa", "en": "2026-12-05T08:12:00Z"}})
+ALTER TABLE medicaciones ADD COLUMN IF NOT EXISTS tomas_info jsonb NOT NULL DEFAULT '{}';

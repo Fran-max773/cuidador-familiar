@@ -288,3 +288,10 @@ Hecho por Claude desde el SQL Editor del dashboard con Claude in Chrome (sesión
 - Motivo: el reel p5 de @soycuidadorfamiliar dice que la familia comparte las tareas en la app; Fran no quería prometer algo que no funcionaba.
 - Móvil de Fran: tenía guardado el grupo PAZ-5184 (datos hasta el 18-nov). Para no perder lo apuntado después: copia de seguridad → Familia → «Salir del grupo» → «Crear grupo» (sube los datos del móvil). El grupo viejo queda huérfano en Supabase.
 - Los 2 huecos gratuitos de Supabase: Cuidador + SaaS Peluquerías (pilotos reales: no pausar nunca).
+- **Móvil de Fran pasado al grupo nuevo SOL-7478 (27-nov)**: 34 tareas, 9 medicinas, 15 citas, 3 mediciones (incluye lo apuntado tras el 18-nov). Primer intento (LUZ-3609) quedó VACÍO: `migrarDatosLocales` insertaba con los mismos ids que ya existían en Supabase (venían de «Traer mis datos») y el insert fallaba entero en silencio. Arreglado en commit 17b396e: ids nuevos (`crypto.randomUUID()`), sube también `creada_por`, `descartada` y `realizada`, y registra el error en consola. Grupos huérfanos: PAZ-5184 (datos hasta el 18-nov) y LUZ-3609 (vacío).
+
+## Quién marcó cada toma y cuándo (5-dic-2026, pedido por Fran)
+- Columna `medicaciones.tomas_info jsonb` (creada el 5-dic en el SQL Editor; SQL al final de `supabase-schema.sql`): `{ "AAAA-MM-DD_HH:MM": { "por": "Rosa", "en": "<ISO>" } }`. Tipo `TomaInfo`, campo opcional `Medicacion.tomasInfo`.
+- `src/lib/tomas.ts`: `aplicarInfo`, `textoToma` ("Rosa · 9:12", o "Rosa · 6 dic, 10:05" si se marcó otro día) y `guardarInfoToma` (relee y escribe en una petición APARTE de `completadas_en`: si falla, marcar la toma sigue funcionando).
+- Se ve en Hoy (bajo "Tomado"), en "¿Olvidaste marcar alguna toma?" y en las píldoras del Historial. Sin grupo, `por` = "" (solo hora). `cambiarNombre` también lo actualiza; `migrarDatosLocales` lo sube con el nombre de quien crea el grupo; copias y recuperación lo combinan.
+- Tomas anteriores al 5-dic: sin datos, solo "Tomado". Guarda quién PULSA, no quién da la pastilla: en los reels se dice "quién la marcó y a qué hora".

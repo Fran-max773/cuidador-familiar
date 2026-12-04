@@ -106,6 +106,7 @@ export function restaurarCopia(c: CopiaSeguridad) {
   const d = c.datos;
   combinar(LISTAS.medicaciones, d.medicaciones, (a: Medicacion, n: Medicacion) => ({
     ...a, completadasEn: Array.from(new Set([...(a.completadasEn ?? []), ...(n.completadasEn ?? [])])),
+    tomasInfo: { ...(n.tomasInfo ?? {}), ...(a.tomasInfo ?? {}) },
   }));
   combinar(LISTAS.tareas, d.tareas);
   combinar(LISTAS.citas, d.citas);

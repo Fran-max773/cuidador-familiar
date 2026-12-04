@@ -56,7 +56,8 @@ export async function recuperarDatosDelGrupo(grupoId: string): Promise<ResumenRe
   for (const r of medsRemotas) {
     const l = porId.get(r.id);
     porId.set(r.id, l
-      ? { ...r, completadasEn: Array.from(new Set([...l.completadasEn, ...r.completadasEn])) }
+      ? { ...r, completadasEn: Array.from(new Set([...l.completadasEn, ...r.completadasEn])),
+          tomasInfo: { ...(l.tomasInfo ?? {}), ...(r.tomasInfo ?? {}) } }
       : r);
   }
   localStorage.setItem("cf_medicaciones", JSON.stringify(Array.from(porId.values())));

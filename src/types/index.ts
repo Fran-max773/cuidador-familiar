@@ -6,6 +6,12 @@ export interface Medicacion {
   fechaInicio: string;
   fechaFin: string;
   completadasEn: string[];  // claves "YYYY-MM-DD_HH:MM" por toma
+  tomasInfo?: Record<string, TomaInfo>; // por clave: quién la marcó y cuándo (desde dic-2026)
+}
+
+export interface TomaInfo {
+  por: string; // nombre de quien la marcó ("" sin grupo)
+  en: string;  // momento en que se marcó (ISO)
 }
 
 export interface Tarea {
