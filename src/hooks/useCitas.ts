@@ -5,11 +5,13 @@ import { supabase } from "@/lib/supabase";
 import { getSesion } from "./useGrupo";
 import { avisarFalloGrupo } from "@/lib/grupoConfig";
 import type { Cita } from "@/types";
+import { fechaLocal } from "@/lib/utils";
 
-function hoyStr() { return new Date().toISOString().split("T")[0]; }
+// Fechas en hora local (toISOString() da la fecha UTC: de 0:00 a 1:00/2:00 sería el día anterior)
+function hoyStr() { return fechaLocal(); }
 function hace7dias() {
   const d = new Date(); d.setDate(d.getDate() - 7);
-  return d.toISOString().split("T")[0];
+  return fechaLocal(d);
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

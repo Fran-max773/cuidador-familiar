@@ -1,6 +1,7 @@
 "use client";
 import { useLocalStorage } from "./useLocalStorage";
 import type { CheckinBienestar } from "@/types";
+import { fechaLocal } from "@/lib/utils";
 
 function calcularNivel(total: number): CheckinBienestar["nivel"] {
   if (total <= 10) return "bajo";
@@ -14,7 +15,7 @@ export function useBienestar() {
     []
   );
 
-  const hoy = new Date().toISOString().split("T")[0];
+  const hoy = fechaLocal(); // hora local, no UTC
   const checkinHoy = checkins.find((c) => c.fecha === hoy);
 
   const guardarCheckin = (respuestas: {
@@ -50,7 +51,7 @@ export function useBienestar() {
     for (let i = 6; i >= 0; i--) {
       const d = new Date();
       d.setDate(d.getDate() - i);
-      const fecha = d.toISOString().split("T")[0];
+      const fecha = fechaLocal(d);
       const checkin = checkins.find((c) => c.fecha === fecha);
       dias.push({
         fecha,

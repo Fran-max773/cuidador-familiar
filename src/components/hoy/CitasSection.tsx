@@ -4,6 +4,7 @@ import { Trash2, MapPin, Check, Clock, CalendarPlus } from "lucide-react";
 import { useCitas } from "@/hooks/useCitas";
 import { urlGoogleCalendar, descargarIcs } from "@/lib/calendario";
 import type { Cita } from "@/types";
+import { fechaLocal } from "@/lib/utils";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { BotonAnadir } from "@/components/ui/BotonAnadir";
@@ -26,7 +27,7 @@ const COLORES_TIPO: Record<Cita["tipo"], string> = {
 
 export function CitasSection() {
   const { citas, agregar, marcarRealizada, eliminar } = useCitas();
-  const hoy = new Date().toISOString().split("T")[0];
+  const hoy = fechaLocal();
   const [modalAbierto, setModalAbierto] = useState(false);
   const [form, setForm] = useState<Omit<Cita, "id">>({
     tipo: "medico",
