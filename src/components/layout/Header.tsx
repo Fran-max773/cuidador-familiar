@@ -35,14 +35,14 @@ export function Header() {
               <HeartHandshake size={24} strokeWidth={2.25} />
             </Link>
             <a
-              href="/ebook-cuidador-familiar.pdf"
+              href="https://tograndparents.com/manual-cuidador-familiar/?utm_source=cuidador-familiar&utm_medium=app&utm_campaign=ebook"
               target="_blank"
               rel="noopener noreferrer"
               className="ml-auto flex items-center gap-1.5 text-white/70 hover:text-white transition-colors"
               aria-label="Ebook: Manual práctico del cuidador familiar"
             >
               <BookMarked size={18} />
-              <span className="text-xs font-medium">Ebook</span>
+              <span className="text-xs font-medium">Manual gratis</span>
             </a>
             <Link
               href="/guia"
