@@ -138,7 +138,8 @@ export function TareasSection() {
               <Card
                 key={tarea.id}
                 className={cn(
-                  "flex items-center gap-3",
+                  // Botones en una segunda línea bajo el texto: en móvil, a su lado dejaban al texto ~100 px (13-dic-2026)
+                  "grid grid-cols-[auto_1fr] items-center gap-x-3",
                   tarea.completada && "opacity-60",
                   esUrgente && !tarea.completada && "border-red-300 bg-red-50/30"
                 )}
@@ -204,7 +205,7 @@ export function TareasSection() {
                   )}
                 </div>
 
-                <div className="flex gap-0.5">
+                <div className="col-start-2 flex gap-0.5 -ml-3 -mb-2">
                   {!tarea.completada && (
                     <>
                       <button
