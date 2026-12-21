@@ -54,9 +54,10 @@ export async function POST(req: NextRequest) {
     }));
 
     const completion = await openai.chat.completions.create({
-      model: "gpt-4o-mini",
+      model: "gpt-6-luna",
+      reasoning_effort: "none" as never, // el SDK v4 no tipa "none"; la API sí lo acepta (gpt-6-luna)
       messages: [{ role: "system", content: SYSTEM_PROMPT }, ...historial],
-      max_tokens: 300,
+      max_completion_tokens: 300,
       temperature: 0.5,
     });
 
