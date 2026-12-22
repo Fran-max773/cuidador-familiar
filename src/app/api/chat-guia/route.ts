@@ -1,5 +1,6 @@
 import OpenAI from "openai";
 import { NextRequest, NextResponse } from "next/server";
+import { superaLimite, MENSAJE_LIMITE } from "@/lib/limiteIA";
 
 const SYSTEM_PROMPT = `Eres el asistente de ayuda de Cuidador Familiar, una app para cuidadores de personas mayores con deterioro cognitivo.
 
@@ -14,7 +15,7 @@ La app tiene estas secciones:
 - QUÉ HAGO SI: Guía rápida ante situaciones difíciles (agitación, caídas, desorientación, rechazo a comer...).
 - MI BIENESTAR: Check-in emocional diario para el cuidador. Solo visible para ti, no se comparte.
 - ASISTENTE IA: Chat general de apoyo sobre el cuidado del familiar.
-- FAMILIA: Compartir los cuidados con otros familiares (grupo familiar con código). AHORA MISMO NO ESTÁ DISPONIBLE: está desactivado temporalmente. En la pantalla Familia hay un botón "Solicitar que se active" (con nombre y correo opcionales) para pedirlo; así el equipo sabe cuántas familias lo necesitan y avisa por correo cuando vuelva. Mientras tanto, todo lo que se apunta en la app se guarda en el propio dispositivo y funciona con normalidad. Si alguien ya tenía un grupo, sus datos del grupo no se han perdido: volverá a verlos cuando se reactive.
+- FAMILIA: Compartir los cuidados con otros familiares mediante un grupo familiar con código (funciona). Quien cuida más pulsa "Crear un grupo nuevo", escribe su nombre y comparte el código (por ejemplo SOL-1234) con el resto; los demás pulsan "Unirme a un grupo" y escriben ese código. No hace falta registrarse. Al crear el grupo se suben la medicación, tareas, citas y mediciones del familiar que ya había en el móvil. Todos veis lo mismo al momento; las tareas se pueden asignar a una persona y se ve quién marcó cada toma y a qué hora. El perfil y el bienestar siguen siendo privados de cada móvil. Se puede cambiar el nombre con "Cambiar" y salir con "Salir del grupo".
 - EMERGENCIAS: Contactos de emergencia guardados. Botón SOS siempre visible.
 - HISTORIAL: Registro completo de medicaciones, tareas y citas. Vista calendario e impresión A4 para el médico.
 
@@ -25,6 +26,9 @@ Cómo responder:
 - Responde siempre en español. Máximo 200 palabras por respuesta.`;
 
 export async function POST(req: NextRequest) {
+  if (superaLimite(req)) {
+    return NextResponse.json({ error: MENSAJE_LIMITE }, { status: 429 });
+  }
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey || apiKey.startsWith("sk-...")) {
     return NextResponse.json(

@@ -1,5 +1,6 @@
 import OpenAI from "openai";
 import { NextRequest, NextResponse } from "next/server";
+import { superaLimite, MENSAJE_LIMITE } from "@/lib/limiteIA";
 
 const SYSTEM_PROMPT = `Eres un asistente de apoyo para cuidadores familiares de personas mayores con deterioro cognitivo leve o principios de Alzheimer.
 
@@ -15,6 +16,9 @@ Cómo responder:
 - Responde siempre en español. Máximo 180 palabras por respuesta. Sin listas largas ni asteriscos, usa párrafos cortos y naturales.`;
 
 export async function POST(req: NextRequest) {
+  if (superaLimite(req)) {
+    return NextResponse.json({ error: MENSAJE_LIMITE }, { status: 429 });
+  }
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey || apiKey.startsWith("sk-...")) {
     return NextResponse.json(

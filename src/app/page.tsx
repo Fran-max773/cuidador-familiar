@@ -1,4 +1,5 @@
 "use client";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { FileText } from "lucide-react";
 import { MedicacionSection } from "@/components/hoy/MedicacionSection";
@@ -23,8 +24,15 @@ function LinkHistorial({ href, texto, claseColor }: { href: string; texto: strin
 function useFechaHoy() {
   const diasSemana = ["domingo","lunes","martes","miércoles","jueves","viernes","sábado"];
   const meses = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
-  const ahora = new Date();
-  return `${diasSemana[ahora.getDay()]}, ${ahora.getDate()} de ${meses[ahora.getMonth()]}`;
+  // La fecha se calcula en el navegador (no en el servidor al compilar): así no hay errores de hidratación
+  // y siempre sale el día local del usuario.
+  const [texto, setTexto] = useState("");
+  useEffect(() => {
+    const ahora = new Date();
+    setTexto(`${diasSemana[ahora.getDay()]}, ${ahora.getDate()} de ${meses[ahora.getMonth()]}`);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return texto;
 }
 
 export default function HoyPage() {
@@ -43,7 +51,7 @@ export default function HoyPage() {
             Cuidador Familiar
           </h1>
           <p className="text-white/90 text-sm font-medium mt-0.5 drop-shadow-sm first-letter:uppercase">
-            {fechaTexto}
+            {fechaTexto || "\u00a0"}
           </p>
         </div>
       </div>

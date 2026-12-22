@@ -141,11 +141,11 @@ const secciones = [
     linkTexto: "Ve a Familia",
     titulo: "Familia",
     descripcion:
-      "Compartir el cuidado con otros familiares para que todos veáis las mismas medicaciones, tareas y citas. Ahora mismo no está disponible.",
+      "Compartir el cuidado con otros familiares para que todos veáis las mismas medicaciones, tareas y citas, al momento.",
     tips: [
-      "Puedes pedir que se active con el botón «Solicitar que se active»",
-      "Si dejas tu correo, te avisaremos cuando vuelva a estar disponible",
-      "Mientras tanto, todo lo que apuntes se guarda en tu móvil y funciona con normalidad",
+      "Quien cuida más crea el grupo y comparte el código con el resto de la familia",
+      "Cada uno se une desde su móvil con ese código: no hace falta registrarse",
+      "Las tareas se pueden asignar a una persona y se ve quién marcó cada toma",
     ],
   },
   {

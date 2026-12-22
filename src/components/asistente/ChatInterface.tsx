@@ -55,7 +55,9 @@ export function ChatInterface({ endpoint = "/api/chat", mensajeInicial }: Props)
       const data = await res.json();
       const textoRespuesta = res.ok
         ? data.respuesta
-        : "Lo siento, ha habido un problema al conectar. Inténtalo de nuevo.";
+        : res.status === 429 && data.error
+          ? data.error
+          : "Lo siento, ha habido un problema al conectar. Inténtalo de nuevo.";
 
       setMensajes((prev) => [
         ...prev,
