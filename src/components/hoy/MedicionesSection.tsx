@@ -24,7 +24,7 @@ export function MedicionesSection({ abierta, onAlternar }: PropsPlegable) {
 
   // ── Resumen para la tarjeta plegada: la última medición (la lista viene de más reciente a más antigua) ──
   const ultima = mediciones[0];
-  let resumen = "Aún no hay mediciones. Toca + para apuntar una.";
+  let resumen = "Aún no hay mediciones. Toca «Añadir» (+) para apuntar una.";
   if (ultima) {
     const cfg = TIPOS_MEDICION[ultima.tipo];
     // Si se apuntan medidas de varias personas, se dice de quién es

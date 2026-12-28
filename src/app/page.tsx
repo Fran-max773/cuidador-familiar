@@ -22,20 +22,6 @@ function LinkHistorial({ href, texto, claseColor }: { href: string; texto: strin
   );
 }
 
-function useFechaHoy() {
-  const diasSemana = ["domingo","lunes","martes","miércoles","jueves","viernes","sábado"];
-  const meses = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
-  // La fecha se calcula en el navegador (no en el servidor al compilar): así no hay errores de hidratación
-  // y siempre sale el día local del usuario.
-  const [texto, setTexto] = useState("");
-  useEffect(() => {
-    const ahora = new Date();
-    setTexto(`${diasSemana[ahora.getDay()]}, ${ahora.getDate()} de ${meses[ahora.getMonth()]}`);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  return texto;
-}
-
 // Página Hoy sin scroll (tanda 3, 28-dic-2026, boceto aprobado por Fran):
 // - las 4 secciones salen plegadas con su resumen y solo hay una abierta a la vez;
 // - al entrar (primeros 10 s) se abre sola la de más prioridad con algo urgente (toma sin marcar o cita hoy);
@@ -52,7 +38,6 @@ function seccionDelHash(): Seccion | null {
 }
 
 export default function HoyPage() {
-  const fechaTexto = useFechaHoy();
   const [abierta, setAbierta] = useState<Seccion | null>(null);
   // Si la persona ya ha abierto o cerrado algo (o llegó por un enlace con #), no se abre nada solo
   const yaElegida = useRef(false);
@@ -117,22 +102,11 @@ export default function HoyPage() {
   }, [alternar, avisoUrgente]);
 
   return (
-    <div>
-      {/* Banda compacta: continúa el degradado de la cabecera. 100vw real con el truco CSS para salir del contenedor.
-          (La foto public/hero-cuidado.jpg ya no se usa aquí; se conserva por si se quiere recuperar.) */}
-      <div
-        style={{ width: "100vw", marginLeft: "calc(-50vw + 50%)" }}
-        className="-mt-6 mb-3 bg-gradient-to-r from-warm-600 to-warm-300 rounded-b-3xl"
-      >
-        <div className="max-w-2xl mx-auto px-4 pt-1 pb-3">
-          <h1 className="text-2xl font-bold text-white tracking-tight drop-shadow-sm">
-            Cuidador Familiar
-          </h1>
-          <p className="text-white/90 text-sm font-medium mt-0.5 drop-shadow-sm first-letter:uppercase">
-            {fechaTexto || "\u00a0"}
-          </p>
-        </div>
-      </div>
+    // Sin banda naranja (opción C elegida por Fran, 28-dic): la fecha va en la barra de arriba (Header.tsx)
+    // y así gana ~75 px; en un móvil de 360×640 el Diario asoma por abajo. -mt-3: menos hueco bajo la barra.
+    // (La foto public/hero-cuidado.jpg ya no se usa; se conserva por si se quiere recuperar.)
+    <div className="-mt-3">
+      <h1 className="sr-only">Cuidador Familiar: hoy</h1>
 
       <AvisoGrupo enHoy />
       <TarjetaGuia />

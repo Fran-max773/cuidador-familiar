@@ -206,7 +206,7 @@ export function MedicacionSection({ abierta, onAlternar, onUrgente }: PropsPlega
   let resumen: string;
   let tono: TonoResumen = "normal";
   if (tomas.length === 0) {
-    resumen = "Sin medicación para hoy. Toca + para apuntarla.";
+    resumen = "Sin medicación para hoy. Toca «Añadir» (+) para apuntarla.";
   } else if (sinMarcar.length > 0) {
     // Con una sola se dice cuál («Omeprazol de las 10:10»); con varias, cuántas y a qué horas
     const horasSin = Array.from(new Set(sinMarcar.map((t) => t.hora))).slice(0, 2).join(" y ");
