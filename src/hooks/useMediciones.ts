@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect, useId } from "react";
+import { useState, useEffect, useId, useMemo } from "react";
 import { useLocalStorage } from "./useLocalStorage";
 import { supabase } from "@/lib/supabase";
 import { getSesion } from "./useGrupo";
@@ -74,7 +74,8 @@ export function useMediciones() {
   }, [sesion?.grupoId, instanceId]);
 
   // Lo local nunca sale del dispositivo. En grupo, se muestra junto a lo compartido marcado como privado.
-  const mediciones = [
+  // Memo: así quien la use en useMemo no recalcula en cada render
+  const mediciones = useMemo(() => [
     ...(sesion ? remoto : []),
     // Sin grupo, las propias se guardan como "Yo"; en grupo se muestran con el nombre del miembro
     ...local.map((m) => ({
@@ -82,7 +83,7 @@ export function useMediciones() {
       persona: sesion && m.persona === "Yo" ? sesion.miNombre : m.persona,
       privada: !!sesion,
     })),
-  ].sort(ordenarRecientesPrimero);
+  ].sort(ordenarRecientesPrimero), [sesion, remoto, local]);
   const cargado = cargadoLocal && (!sesion || cargadoRemoto);
 
   const agregar = async (

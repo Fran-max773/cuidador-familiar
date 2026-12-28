@@ -1,16 +1,20 @@
 "use client";
-import { useState, useEffect, useMemo, useRef } from "react";
-import { Printer, Pill, ClipboardList, CalendarDays, Check, X, List, LayoutGrid, ChevronDown, ChevronLeft, ChevronRight, BookOpen } from "lucide-react";
+import { useState, useEffect, useMemo, useRef, Children } from "react";
+import { Printer, Pill, ClipboardList, CalendarDays, Check, X, List, LayoutGrid, ChevronDown, ChevronLeft, ChevronRight, BookOpen, Activity } from "lucide-react";
 import { SeccionDiario } from "@/components/diario/SeccionDiario";
 import Link from "next/link";
 import { getSesion } from "@/hooks/useGrupo";
+import { useMediciones } from "@/hooks/useMediciones";
+import { TIPOS_MEDICION, formatearValor } from "@/lib/mediciones";
 import { supabase } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
 import { textoToma, aplicarInfo, guardarInfoToma } from "@/lib/tomas";
-import type { Medicacion, Tarea, Cita } from "@/types";
+import type { Medicacion, Tarea, Cita, Medicion } from "@/types";
 
 // ── Tipos ─────────────────────────────────────────────────────────────────────
-type Tab = "tareas" | "medicacion" | "citas" | "diario";
+type Tab = "tareas" | "medicacion" | "citas" | "mediciones" | "diario";
+// Pestañas con calendario (el Diario no tiene)
+type TabCal = Exclude<Tab, "diario">;
 
 const PERIODOS = [
   { label: "1 mes",   meses: 1  },
@@ -677,6 +681,84 @@ function SeccionCitas({ citas, claveRango, acciones }: { citas: Cita[]; claveRan
   );
 }
 
+// ── Sección Mediciones (28-dic-2026, pedido por Fran) ─────────────────────────
+// Solo lectura: corregir o borrar se hace en /mediciones, que ya tiene su formulario.
+function FilaMedicionHistorial({ m, conPersona, grande }: { m: Medicion; conPersona: boolean; grande?: boolean }) {
+  const cfg = TIPOS_MEDICION[m.tipo];
+  return (
+    <div className={cn("flex items-start gap-3", grande ? "text-[17px]" : "text-sm")}>
+      {!grande && <span className="w-12 text-gray-600 text-sm flex-shrink-0">{diaCorto(m.fecha)}</span>}
+      <span className={cn("text-gray-600 flex-shrink-0", grande ? "w-14" : "w-12 text-sm")}>{m.hora}</span>
+      <div className="flex-1 min-w-0">
+        <p className="text-gray-800">
+          <span aria-hidden>{cfg.emoji} </span>{cfg.corta}: <b>{formatearValor(m)}</b> <span className="text-gray-500">{cfg.unidad}</span>
+          {conPersona && m.persona && <span className="text-gray-600"> · {m.persona}</span>}
+        </p>
+        {m.notas && <p className={cn("text-gray-600 italic", grande ? "text-base" : "text-sm")}>{m.notas}</p>}
+        {m.privada && <p className="text-xs text-gray-600 print:hidden">🔒 Solo en este móvil (el grupo no la ve)</p>}
+      </div>
+    </div>
+  );
+}
+
+function EnlaceCorregirMediciones() {
+  return (
+    <Link href="/mediciones" className="flex items-center justify-center min-h-[44px] px-3 rounded-xl border border-gray-400 bg-white text-gray-800 text-sm font-medium print:hidden">
+      ✏️ Corregir o borrar: abrir la pantalla de Mediciones
+    </Link>
+  );
+}
+
+function SeccionMediciones({ mediciones, claveRango, cargado, error }: { mediciones: Medicion[]; claveRango: string; cargado: boolean; error: string }) {
+  const personas = Array.from(new Set(mediciones.map((m) => m.persona).filter(Boolean)));
+  // "" = mediciones antiguas sin persona: también tienen su botón, si no desaparecían al filtrar
+  const opciones: string[] = mediciones.some((m) => !m.persona) && personas.length ? [...personas, ""] : personas;
+  const [persona, setPersona] = useState<string | null>(null);
+  const activa = persona !== null && opciones.includes(persona) ? persona : null;
+  const lista = activa !== null ? mediciones.filter((m) => m.persona === activa) : mediciones;
+
+  // Un fallo de carga no debe parecer «no hay nada» (ni imprimirse así para el médico)
+  if (error) return <p role="alert" className="text-sm font-medium text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2">{error} Comprueba la conexión y recarga la página antes de imprimir.</p>;
+  if (!cargado) return <p className="text-gray-400 text-center py-8">Cargando mediciones...</p>;
+
+  if (!mediciones.length) {
+    return (
+      <div className="text-center py-8 space-y-1">
+        <p className="text-gray-500">No hay mediciones en este período.</p>
+        <p className="text-sm text-gray-600 print:hidden">Se apuntan en Hoy, en la tarjeta «Mediciones».</p>
+      </div>
+    );
+  }
+  const meses = agruparPorMes([...lista].sort((a, b) => `${b.fecha}${b.hora}`.localeCompare(`${a.fecha}${a.hora}`)));
+
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-gray-500">{plural(lista.length, "medición", "mediciones")}{activa ? ` de ${activa}` : activa === "" ? " sin nombre" : ""}</p>
+      {opciones.length > 1 && (
+        <div className="flex flex-wrap items-center gap-2 print:hidden" role="group" aria-label="De quién son las mediciones">
+          <span className="text-sm text-gray-700">De quién:</span>
+          {[null, ...opciones].map((p) => (
+            <button key={p ?? "todas"} onClick={() => setPersona(p)} aria-pressed={activa === p}
+              className={cn("min-h-[44px] px-3 rounded-xl border text-sm font-medium",
+                activa === p ? "bg-gray-700 text-white border-gray-700" : "bg-white text-gray-700 border-gray-300")}>
+              {p === null ? "Todas" : p || "Sin nombre"}
+            </button>
+          ))}
+        </div>
+      )}
+      <EnlaceCorregirMediciones />
+      {meses.map(([mes, items], i) => (
+        <MesPlegable key={`${mes}-${claveRango}-${activa ?? "todas"}`} titulo={mesLabel(mes)}
+          resumen={plural(items.length, "medición", "mediciones")} abiertoInicial={i === 0}>
+          <div className="space-y-1.5">
+            {items.map((m) => <FilaMedicionHistorial key={m.id} m={m} conPersona={opciones.length > 1 && activa === null} />)}
+          </div>
+        </MesPlegable>
+      ))}
+    </div>
+  );
+}
+
 // ── Calendario mensual ────────────────────────────────────────────────────────
 const DIAS_SEMANA = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
 const MESES_NOMBRE = ["Enero","Febrero","Marzo","Abril","Mayo","Junio",
@@ -695,7 +777,24 @@ function getMesesEnRango(desde: string, hasta: string): { año: number; mes: num
 }
 
 
-function CalendarioMes({ año, mes, renderDia, leyenda }: {
+// En papel cada día tiene un alto fijo: si no cabe todo, se dice cuántas faltan (antes se perdían sin aviso).
+// Hasta 3 cosas: 2 líneas cada una; de 4 a 6: una línea; más de 6: 5 y «+N más».
+function CeldaImpresa({ children }: { children: React.ReactNode }) {
+  const items = Children.toArray(children);
+  const n = items.length;
+  const visibles = n > 6 ? items.slice(0, 5) : items;
+  return (
+    <div className={cn("space-y-px", n > 3 ? "[&>*]:truncate" : "[&>*]:line-clamp-2")}>
+      {visibles}
+      {n > visibles.length && (
+        <div className="text-[9px] print:text-[10px] leading-tight font-semibold text-gray-700">+{n - visibles.length} más (ver la lista)</div>
+      )}
+    </div>
+  );
+}
+
+function CalendarioMes({ año, mes, renderDia, leyenda, titulo }: {
+  titulo?: string;
   año: number; mes: number;
   renderDia: (fecha: string) => React.ReactNode;
   leyenda?: React.ReactNode;
@@ -719,7 +818,7 @@ function CalendarioMes({ año, mes, renderDia, leyenda }: {
          style={{ height: "440px" }}>
       {/* Cabecera del mes */}
       <div className="bg-sky-600 text-white text-center py-2 font-bold text-sm flex-shrink-0 print:py-1">
-        {MESES_NOMBRE[mes]} {año}
+        {MESES_NOMBRE[mes]} {año}{titulo ? ` · ${titulo}` : ""}
       </div>
       {leyenda && (
         <div className="px-2 py-0.5 bg-gray-50 border-b border-gray-200 flex-shrink-0 text-[9px] flex flex-wrap gap-1">
@@ -744,11 +843,11 @@ function CalendarioMes({ año, mes, renderDia, leyenda }: {
                 ci < 6 && "border-r border-gray-100")}>
                 {fecha && (
                   <>
-                    <span className="text-[10px] font-bold text-gray-400 leading-tight flex-shrink-0">
+                    <span className="text-[10px] print:text-[11px] font-bold text-gray-600 leading-tight flex-shrink-0">
                       {parseInt(fecha.split("-")[2])}
                     </span>
-                    <div className="flex-1 overflow-hidden mt-0.5 space-y-px">
-                      {renderDia(fecha)}
+                    <div className="flex-1 overflow-hidden mt-0.5">
+                      <CeldaImpresa>{renderDia(fecha)}</CeldaImpresa>
                     </div>
                   </>
                 )}
@@ -761,7 +860,7 @@ function CalendarioMes({ año, mes, renderDia, leyenda }: {
   );
 }
 
-function CalendarioTareas({ tareas, calDesde, calHasta }: { tareas: Tarea[]; calDesde: string; calHasta: string }) {
+function CalendarioTareas({ tareas, calDesde, calHasta, titulo }: { tareas: Tarea[]; calDesde: string; calHasta: string; titulo?: string }) {
   const porFecha = useMemo(() => {
     const m: Record<string, Tarea[]> = {};
     for (const t of tareas) (m[t.fecha] ??= []).push(t);
@@ -771,10 +870,11 @@ function CalendarioTareas({ tareas, calDesde, calHasta }: { tareas: Tarea[]; cal
   return (
     <div>
       {getMesesEnRango(calDesde, calHasta).map(({ año, mes }) => (
-        <CalendarioMes key={`${año}-${mes}`} año={año} mes={mes}
+        <CalendarioMes key={`${año}-${mes}`} año={año} mes={mes} titulo={titulo}
+          leyenda={<span className="text-gray-700">✓ hecha · «·» pendiente · «–» descartada</span>}
           renderDia={(fecha) => (porFecha[fecha] ?? []).map((t) => (
             <div key={t.id} className={cn("text-[9px] print:text-[10px] leading-tight break-words",
-              t.completada ? "text-green-700 line-through" : t.descartada ? "text-gray-400 line-through" : "text-gray-700")}>
+              t.completada ? "text-green-800 font-medium" : t.descartada ? "text-gray-500 line-through" : "text-gray-800")}>
               {t.completada ? "✓" : t.descartada ? "–" : "·"} {t.texto}
             </div>
           ))}
@@ -784,12 +884,12 @@ function CalendarioTareas({ tareas, calDesde, calHasta }: { tareas: Tarea[]; cal
   );
 }
 
-function CalendarioMedicacion({ meds, calDesde, calHasta }: { meds: Medicacion[]; calDesde: string; calHasta: string }) {
+function CalendarioMedicacion({ meds, calDesde, calHasta, titulo }: { meds: Medicacion[]; calDesde: string; calHasta: string; titulo?: string }) {
   const hoy = hoyLocal();
   return (
     <div>
       {getMesesEnRango(calDesde, calHasta).map(({ año, mes }) => (
-        <CalendarioMes key={`${año}-${mes}`} año={año} mes={mes}
+        <CalendarioMes key={`${año}-${mes}`} año={año} mes={mes} titulo={titulo}
           leyenda={meds.map((m) => (
             <span key={m.id} className="bg-purple-100 text-purple-700 px-1 py-px rounded">{m.nombre}</span>
           ))}
@@ -812,7 +912,7 @@ function CalendarioMedicacion({ meds, calDesde, calHasta }: { meds: Medicacion[]
   );
 }
 
-function CalendarioCitas({ citas, calDesde, calHasta }: { citas: Cita[]; calDesde: string; calHasta: string }) {
+function CalendarioCitas({ citas, calDesde, calHasta, titulo }: { citas: Cita[]; calDesde: string; calHasta: string; titulo?: string }) {
   const hoy = hoyLocal();
   const porFecha = useMemo(() => {
     const m: Record<string, Cita[]> = {};
@@ -823,11 +923,33 @@ function CalendarioCitas({ citas, calDesde, calHasta }: { citas: Cita[]; calDesd
   return (
     <div>
       {getMesesEnRango(calDesde, calHasta).map(({ año, mes }) => (
-        <CalendarioMes key={`${año}-${mes}`} año={año} mes={mes}
+        <CalendarioMes key={`${año}-${mes}`} año={año} mes={mes} titulo={titulo}
           renderDia={(fecha) => (porFecha[fecha] ?? []).map((c) => (
             <div key={c.id} className={cn("text-[9px] print:text-[10px] leading-tight break-words",
               c.realizada ? "text-green-700" : fecha <= hoy ? "text-red-600" : "text-sky-700")}>
               {c.realizada ? "✓" : "·"} {c.hora} {c.titulo}
+            </div>
+          ))}
+        />
+      ))}
+    </div>
+  );
+}
+
+function CalendarioMediciones({ mediciones, calDesde, calHasta, titulo }: { mediciones: Medicion[]; calDesde: string; calHasta: string; titulo?: string }) {
+  const porFecha = useMemo(() => {
+    const m: Record<string, Medicion[]> = {};
+    for (const x of [...mediciones].sort((a, b) => a.hora.localeCompare(b.hora))) (m[x.fecha] ??= []).push(x);
+    return m;
+  }, [mediciones]);
+  const variasPersonas = new Set(mediciones.map((m) => m.persona).filter(Boolean)).size > 1;
+  return (
+    <div>
+      {getMesesEnRango(calDesde, calHasta).map(({ año, mes }) => (
+        <CalendarioMes key={`${año}-${mes}`} año={año} mes={mes} titulo={titulo}
+          renderDia={(fecha) => (porFecha[fecha] ?? []).map((m) => (
+            <div key={m.id} className="text-[9px] print:text-[10px] leading-tight break-words text-gray-800">
+              {m.hora} {TIPOS_MEDICION[m.tipo].corta} {formatearValor(m)}{variasPersonas && m.persona ? ` (${m.persona})` : ""}
             </div>
           ))}
         />
@@ -841,7 +963,7 @@ function CalendarioCitas({ citas, calDesde, calHasta }: { citas: Cita[]; calDesd
 // celdas medían ~50 px con letra de 9 px: ilegible. Aquí, un mes cada vez, cada día
 // con una pastilla «hechas/total» y un color común a todas las pestañas, y al tocar
 // un día, un panel con todo lo de ese día en letra grande.
-type ColorDia = "verde" | "ambar" | "rojo" | "rosa" | "azul" | "gris";
+type ColorDia = "verde" | "ambar" | "rojo" | "rosa" | "azul" | "gris" | "oscuro";
 interface EstadoDia { texto: string; color: ColorDia; detalle: string }
 
 const CLASE_COLOR: Record<ColorDia, string> = {
@@ -852,6 +974,7 @@ const CLASE_COLOR: Record<ColorDia, string> = {
   rosa:  "bg-rose-100 text-rose-900 !border-rose-300",
   azul:  "bg-sky-700 text-white",
   gris:  "bg-gray-200 text-gray-700",
+  oscuro: "bg-gray-700 text-white",
 };
 
 const DIAS_LARGO = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
@@ -921,14 +1044,21 @@ function estadoCitas(lista: Cita[] | undefined, fecha: string, hoy: string): Est
   };
 }
 
-const LEYENDA: Record<"tareas" | "medicacion" | "citas", [ColorDia, string, string][]> = {
+// Mediciones: no hay «hecho» o «sin hacer»; solo cuántas se tomaron ese día
+function estadoMediciones(lista: Medicion[] | undefined): EstadoDia | null {
+  if (!lista?.length) return null;
+  return { texto: String(lista.length), color: "oscuro", detalle: plural(lista.length, "medición", "mediciones") };
+}
+
+const LEYENDA: Record<TabCal, [ColorDia, string, string][]> = {
   tareas:     [["verde", "2/2", "Todas hechas"], ["ambar", "1/2", "Una parte"], ["rojo", "0/2", "Ninguna hecha"], ["azul", "1/2", "Hoy o próximo"], ["gris", "–", "Descartadas"]],
   medicacion: [["verde", "3/3", "Todas apuntadas"], ["ambar", "1/3", "Una parte"], ["rosa", "0/3", "Sin apuntar"], ["azul", "1/3", "Hoy"]],
+  mediciones: [["oscuro", "2", "Mediciones apuntadas ese día"]],
   citas:      [["verde", "1/1", "Realizada"], ["ambar", "1/2", "Alguna"], ["rojo", "0/1", "Sin confirmar"], ["azul", "1", "Próxima u hoy"]],
 };
 
 function CalendarioPantalla({ tab, mes, hoy, estado, seleccionado, onSeleccionar, onMes, onEsteMes, puedeAvanzar }: {
-  tab: "tareas" | "medicacion" | "citas";
+  tab: TabCal;
   mes: string; hoy: string;
   estado: (fecha: string) => EstadoDia | null;
   seleccionado: string | null;
@@ -1066,9 +1196,9 @@ function TomasDelDia({ med, fecha, onToggleToma }: { med: Medicacion; fecha: str
   );
 }
 
-function PanelDia({ fecha, hoy, tab, tareasDia, citasDia, meds, accionesTarea, accionesCita, onToggleToma, onDia, onCerrar, puedeSiguiente }: {
-  fecha: string; hoy: string; tab: "tareas" | "medicacion" | "citas";
-  tareasDia: Tarea[]; citasDia: Cita[]; meds: Medicacion[];
+function PanelDia({ fecha, hoy, tab, tareasDia, citasDia, medicionesDia, meds, accionesTarea, accionesCita, onToggleToma, onDia, onCerrar, puedeSiguiente }: {
+  fecha: string; hoy: string; tab: TabCal;
+  tareasDia: Tarea[]; citasDia: Cita[]; medicionesDia: Medicion[]; meds: Medicacion[];
   accionesTarea: AccionesTarea; accionesCita: AccionesCita; onToggleToma: ToggleToma;
   onDia: (sentido: 1 | -1) => void; onCerrar: () => void; puedeSiguiente: boolean;
 }) {
@@ -1132,6 +1262,20 @@ function PanelDia({ fecha, hoy, tab, tareasDia, citasDia, meds, accionesTarea, a
         )
       )}
 
+      {tab === "mediciones" && (
+        medicionesDia.length ? (
+          <div className="space-y-3">
+            {medicionesDia.map((m) => (
+              <FilaMedicionHistorial key={m.id} m={m} grande
+                conPersona={new Set(medicionesDia.map((x) => x.persona).filter(Boolean)).size > 1} />
+            ))}
+            <EnlaceCorregirMediciones />
+          </div>
+        ) : (
+          <p className="text-[17px] text-gray-600">No hay mediciones apuntadas este día.</p>
+        )
+      )}
+
       <button onClick={onCerrar}
         className="w-full min-h-[48px] rounded-xl border border-beige-200 bg-beige-50 text-gray-700 font-medium">
         Volver al mes
@@ -1162,7 +1306,7 @@ export default function HistorialPage() {
 
   useEffect(() => {
     const p = new URLSearchParams(window.location.search).get("tab");
-    if (p === "medicacion" || p === "tareas" || p === "citas" || p === "diario") setTab(p);
+    if (p === "medicacion" || p === "tareas" || p === "citas" || p === "mediciones" || p === "diario") setTab(p);
   }, []);
   const [periodoIdx, setPeriodo]         = useState(1);
   const [tareas, setTareas]             = useState<Tarea[]>([]);
@@ -1172,6 +1316,8 @@ export default function HistorialPage() {
   // Tras la primera carga, al cambiar de mes se deja lo de antes a la vista (sin «Cargando...»), para que no salte la página
   const [yaCargado, setYaCargado]       = useState(false);
   const [sesion]                        = useState(getSesion);
+  // Mediciones: el mismo hook que Hoy, /mediciones y el informe (junta lo del grupo y lo de este móvil)
+  const { mediciones: todasMediciones, cargado: medicionesCargadas, error: errorMediciones } = useMediciones();
   const [vistaCalendario, setVistaCalendario] = useState(false);
   const [errorAccion, setErrorAccion] = useState("");
   // Calendario en pantalla: un mes cada vez (empieza en el actual) y el día abierto
@@ -1373,9 +1519,18 @@ export default function HistorialPage() {
     for (const c of [...citas].sort((a, b) => a.hora.localeCompare(b.hora))) (m[c.fecha] ??= []).push(c);
     return m;
   }, [citas]);
+  const medicionesPeriodo = useMemo(
+    () => todasMediciones.filter((m) => m.fecha >= desde && m.fecha <= hasta),
+    [todasMediciones, desde, hasta]);
+  const medicionesPorFecha = useMemo(() => {
+    const m: Record<string, Medicion[]> = {};
+    for (const x of [...todasMediciones].sort((a, b) => a.hora.localeCompare(b.hora))) (m[x.fecha] ??= []).push(x);
+    return m;
+  }, [todasMediciones]);
   const estadoDelDia = (fecha: string): EstadoDia | null =>
     tab === "tareas" ? estadoTareas(tareasPorFecha[fecha], fecha, hoy)
     : tab === "medicacion" ? estadoMedicacion(meds, fecha, hoy)
+    : tab === "mediciones" ? estadoMediciones(medicionesPorFecha[fecha])
     : estadoCitas(citasPorFecha[fecha], fecha, hoy);
   const accionesTarea: AccionesTarea = { onMarcar: marcarTarea, onDescartar: descartarTarea, onEditarTexto: editarTextoTarea, onBorrar: borrarTarea };
   const accionesCita: AccionesCita = { onRealizada: marcarCita, onEditar: editarCita, onBorrar: borrarCita };
@@ -1386,6 +1541,8 @@ export default function HistorialPage() {
     try { setPerfil(JSON.parse(localStorage.getItem("cf_perfil") ?? "null")); } catch { setPerfil(null); }
   }, []);
 
+  const nombreTab = tab === "tareas" ? "Tareas" : tab === "medicacion" ? "Medicación" : tab === "citas" ? "Citas" : tab === "mediciones" ? "Mediciones" : "Diario";
+  const tituloCal = `${nombreTab}${perfil?.nombre ? ` de ${perfil.nombre}` : ""} · impreso el ${diaCorto(hoy)}/${hoy.slice(0, 4)}`;
   const tituloPrint = perfil?.nombre
     ? `Historial de cuidados — ${perfil.nombre}`
     : "Historial de cuidados — Cuidador Familiar";
@@ -1394,6 +1551,7 @@ export default function HistorialPage() {
     { id: "tareas",     label: "Tareas",     Icon: ClipboardList, color: "bg-sage-600 text-white shadow-sm",   colorInactivo: "bg-gray-100 text-gray-700 hover:bg-gray-200"      },
     { id: "medicacion", label: "Medicación", Icon: Pill,          color: "bg-purple-600 text-white shadow-sm", colorInactivo: "bg-gray-100 text-gray-700 hover:bg-gray-200" },
     { id: "citas",      label: "Citas",      Icon: CalendarDays,  color: "bg-sky-600 text-white shadow-sm",    colorInactivo: "bg-gray-100 text-gray-700 hover:bg-gray-200"          },
+    { id: "mediciones", label: "Mediciones", Icon: Activity,      color: "bg-teal-700 text-white shadow-sm",   colorInactivo: "bg-gray-100 text-gray-700 hover:bg-gray-200"          },
     { id: "diario",     label: "Diario",     Icon: BookOpen,      color: "bg-violet-600 text-white shadow-sm", colorInactivo: "bg-gray-100 text-gray-700 hover:bg-gray-200" },
   ];
 
@@ -1432,7 +1590,7 @@ export default function HistorialPage() {
         <div className="hidden print:block mb-4">
           <h1 className="text-xl font-bold text-gray-800">{tituloPrint}</h1>
           <p className="text-sm text-gray-500 mt-1">
-            {tab === "tareas" ? "Tareas" : tab === "medicacion" ? "Medicación" : tab === "citas" ? "Citas" : "Diario de incidencias"}
+            {tab === "tareas" ? "Tareas" : tab === "medicacion" ? "Medicación" : tab === "citas" ? "Citas" : tab === "mediciones" ? "Mediciones" : "Diario de incidencias"}
             {" · "}Período: {etiquetaVentana(mesIni, mesFin)}
           </p>
           <hr className="mt-2 border-gray-200" />
@@ -1444,13 +1602,15 @@ export default function HistorialPage() {
             imprimir y el informe van en una caja al final (#imprimir) */}
         <div className="no-print space-y-3">
           {/* Pestañas */}
-          <div className="flex gap-1.5">
+          {/* 5 pestañas: en el móvil no caben en una fila (3 arriba y 2 abajo); desde 600 px, en una */}
+          <div className="grid grid-cols-6 min-[600px]:grid-cols-5 gap-1.5">
             {tabs.map(({ id, label, Icon, color, colorInactivo }) => (
               <button
                 key={id}
                 onClick={() => setTab(id)}
                 className={cn(
-                  "flex-1 min-w-0 flex items-center justify-center gap-1 py-3 px-0.5 min-[400px]:px-1 rounded-2xl text-sm max-[359px]:text-[13px] font-semibold transition-all border",
+                  "min-w-0 flex items-center justify-center gap-1 py-3 px-0.5 min-[400px]:px-1 rounded-2xl text-sm max-[359px]:text-[13px] font-semibold transition-all border",
+                  "col-span-2 min-[600px]:col-span-1",
                   tab === id ? cn(color, "border-gray-900") : cn(colorInactivo, "border-transparent")
                 )}
               >
@@ -1536,6 +1696,12 @@ export default function HistorialPage() {
                 {/* Pantalla: un mes, pastillas por día y panel del día al tocarlo */}
                 {tab !== "diario" && (
                   <div className="space-y-3 print:hidden">
+                    {tab === "mediciones" && errorMediciones && (
+                      <p role="alert" className="text-sm font-medium text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2">{errorMediciones} Comprueba la conexión y recarga la página.</p>
+                    )}
+                    {tab === "mediciones" && !medicionesCargadas && !errorMediciones && (
+                      <p className="text-sm text-gray-500">Cargando mediciones...</p>
+                    )}
                     <CalendarioPantalla
                       tab={tab} mes={mesCal} hoy={hoy}
                       estado={estadoDelDia}
@@ -1551,6 +1717,7 @@ export default function HistorialPage() {
                         fecha={diaSel} hoy={hoy} tab={tab}
                         tareasDia={tareasPorFecha[diaSel] ?? []}
                         citasDia={citasPorFecha[diaSel] ?? []}
+                        medicionesDia={medicionesPorFecha[diaSel] ?? []}
                         meds={meds}
                         accionesTarea={accionesTarea} accionesCita={accionesCita}
                         onToggleToma={toggleToma}
@@ -1563,9 +1730,12 @@ export default function HistorialPage() {
                 )}
                 {/* Impresión: los meses del período en A4 horizontal, como antes */}
                 <div className="hidden print:block">
-                  {tab === "tareas"     && <CalendarioTareas tareas={tareas} calDesde={mesIni} calHasta={mesFin} />}
-                  {tab === "medicacion" && <CalendarioMedicacion meds={meds} calDesde={mesIni} calHasta={mesFin} />}
-                  {tab === "citas"      && <CalendarioCitas citas={citas} calDesde={mesIni} calHasta={mesFin} />}
+                  {tab === "tareas"     && <CalendarioTareas tareas={tareas} calDesde={mesIni} calHasta={mesFin} titulo={tituloCal} />}
+                  {tab === "medicacion" && <CalendarioMedicacion meds={meds} calDesde={mesIni} calHasta={mesFin} titulo={tituloCal} />}
+                  {tab === "citas"      && <CalendarioCitas citas={citas} calDesde={mesIni} calHasta={mesFin} titulo={tituloCal} />}
+                  {tab === "mediciones" && (errorMediciones || !medicionesCargadas
+                    ? <p className="text-base font-semibold">No se han podido cargar las mediciones: recarga la página y vuelve a imprimir.</p>
+                    : <CalendarioMediciones mediciones={medicionesPeriodo} calDesde={mesIni} calHasta={mesFin} titulo={tituloCal} />)}
                 </div>
                 {tab === "diario"     && <SeccionDiario desde={desde} hasta={hasta} />}
               </>
@@ -1577,6 +1747,8 @@ export default function HistorialPage() {
                 {tab === "medicacion" && <SeccionMedicacion meds={meds} desde={desde} hasta={hasta} onToggleToma={toggleToma} />}
                 {tab === "citas"      && <SeccionCitas citas={citas} claveRango={`${desde}-${hasta}`}
                   acciones={accionesCita} />}
+                {tab === "mediciones" && <SeccionMediciones mediciones={medicionesPeriodo} claveRango={`${desde}-${hasta}`}
+                  cargado={medicionesCargadas} error={errorMediciones} />}
                 {tab === "diario"     && <SeccionDiario desde={desde} hasta={hasta} />}
               </>
             )}

@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react";
 // Aviso de una sola vez (28-dic-2026): el SOS pasó de abajo a la derecha a la barra naranja.
 // Solo para quien ya usaba la app (tiene algo guardado); a quien llega nuevo no se le enseña.
 const CLAVE = "cf_aviso_sos_arriba";
-const CLAVES_USO = ["cf_tareas", "cf_medicaciones", "cf_citas", "cf_perfil", "cf_grupo_sesion", "cf_incidencias", "cf_mediciones"];
+const CLAVES_USO = ["cf_tareas", "cf_medicaciones", "cf_citas", "cf_perfil", "cf_grupo_sesion", "cf_incidencias", "cf_mediciones",
+  "cf_tareas_repetidas", "cf_bienestar", "cf_preguntas_medico"];
 
 // Los hooks pueden haber guardado ya una lista vacía al cargar: eso no cuenta como uso
 function teniaDatos(): boolean {
@@ -35,7 +36,7 @@ export function AvisoSosArriba() {
   useEffect(() => {
     if (!ver) return;
     const fuera = (e: PointerEvent) => {
-      if (caja.current && !caja.current.contains(e.target as Node)) cerrar();
+      if (caja.current && !caja.current.contains(e.target as Node)) { setVer(false); marcarVisto(); }
     };
     document.addEventListener("pointerdown", fuera);
     return () => document.removeEventListener("pointerdown", fuera);
