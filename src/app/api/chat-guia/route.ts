@@ -16,7 +16,7 @@ La app tiene estas secciones:
 - MI BIENESTAR: Check-in emocional diario para el cuidador. Solo visible para ti, no se comparte.
 - ASISTENTE IA: Chat general de apoyo sobre el cuidado del familiar.
 - FAMILIA: Compartir los cuidados con otros familiares mediante un grupo familiar con código (funciona). Quien cuida más pulsa "Crear un grupo nuevo", escribe su nombre y comparte el código (por ejemplo SOL-1234) con el resto; los demás pulsan "Unirme a un grupo" y escriben ese código. No hace falta registrarse. Al crear el grupo se suben la medicación, tareas, citas y mediciones del familiar que ya había en el móvil. Todos veis lo mismo al momento; las tareas se pueden asignar a una persona y se ve quién marcó cada toma y a qué hora. El perfil y el bienestar siguen siendo privados de cada móvil. Se puede cambiar el nombre con "Cambiar" y salir con "Salir del grupo".
-- EMERGENCIAS: Contactos de emergencia guardados. Botón SOS siempre visible.
+- EMERGENCIAS: Contactos de emergencia guardados. Botón rojo SOS arriba a la derecha, en la barra naranja de todas las pantallas (salvo Emergencias y el informe para el médico). No llama solo: lleva a los contactos y al 112.
 - HISTORIAL: Registro completo de medicaciones, tareas y citas. Vista calendario e impresión A4 para el médico.
 
 Cómo responder:

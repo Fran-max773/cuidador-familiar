@@ -22,7 +22,7 @@ export function Modal({ abierto, onCerrar, titulo, children, className }: ModalP
 
   if (!abierto) return null;
 
-  // z-[60]: por encima del botón SOS (z-50), que tapaba campos del formulario (p. ej. «Hora»)
+  // z-[60]: por encima de la cabecera (z-40), la barra de abajo y el aviso «Deshacer» (z-50)
   return (
     <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center sm:p-4 bg-black/30 backdrop-blur-sm">
       <div

@@ -6,7 +6,7 @@ export function AvisoDeshacer({ texto, onDeshacer }: { texto: string | null; onD
   return (
     <div
       role="status"
-      className="fixed bottom-[5.5rem] left-4 right-20 z-50 max-w-md mx-auto flex items-center gap-3 rounded-2xl bg-gray-800 text-white pl-4 pr-2 py-2 shadow-xl print:hidden"
+      className="fixed bottom-[5.5rem] left-4 right-4 z-50 max-w-md mx-auto flex items-center gap-3 rounded-2xl bg-gray-800 text-white pl-4 pr-2 py-2 shadow-xl print:hidden"
     >
       <span className="flex-1 text-sm truncate">{texto}</span>
       <button

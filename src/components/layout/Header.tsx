@@ -3,6 +3,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { HeartHandshake, ChevronLeft, HelpCircle, BookMarked } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { SosButton } from "./SosButton";
 
 const rutas: Record<string, string> = {
   "/que-hago-si": "Qué hago si…",
@@ -39,20 +40,21 @@ export function Header() {
               href="https://tograndparents.com/manual-cuidador-familiar/?utm_source=cuidador-familiar&utm_medium=app&utm_campaign=ebook"
               target="_blank"
               rel="noopener noreferrer"
-              className="ml-auto flex items-center gap-1.5 text-white/70 hover:text-white transition-colors"
+              className="ml-auto flex items-center gap-1.5 whitespace-nowrap text-white/70 hover:text-white transition-colors"
               aria-label="Ebook: Manual práctico del cuidador familiar"
             >
               <BookMarked size={18} />
-              <span className="text-xs font-medium">Manual gratis</span>
+              <span className="text-xs font-medium max-[359px]:sr-only">Manual gratis</span>
             </a>
             <Link
               href="/guia"
-              className="flex items-center gap-1.5 text-white/70 hover:text-white transition-colors"
+              className="flex items-center gap-1.5 whitespace-nowrap text-white/70 hover:text-white transition-colors"
               aria-label="Ayuda"
             >
               <HelpCircle size={18} />
               <span className="text-xs font-medium">Ayuda</span>
             </Link>
+            <SosButton />
           </>
         ) : (
           <>
@@ -63,9 +65,10 @@ export function Header() {
             >
               <ChevronLeft size={26} strokeWidth={2.5} />
             </button>
-            <h1 className="text-lg font-semibold text-white">
+            <h1 className="flex-1 min-w-0 truncate text-lg max-[359px]:text-base font-semibold text-white">
               {rutas[pathname] ?? "Cuidador Familiar"}
             </h1>
+            <SosButton />
           </>
         )}
       </div>

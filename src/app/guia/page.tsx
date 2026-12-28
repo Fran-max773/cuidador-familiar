@@ -159,7 +159,7 @@ const secciones = [
       "Guarda los contactos clave y accede a ellos en segundos. El botón SOS rojo te lleva directamente a tus contactos de emergencia y a los números 112/061 para que puedas llamar tú mismo.",
     tips: [
       "Añade el teléfono del médico, especialistas y familiares de confianza",
-      "El botón SOS rojo aparece en todas las pantallas de la app",
+      "El botón rojo SOS está arriba a la derecha, en la barra naranja de todas las pantallas",
       "El SOS no llama, no avisa ni comparte tu ubicación de forma automática: es un acceso rápido para que llames tú",
       "En una emergencia real, llama siempre al 112",
     ],

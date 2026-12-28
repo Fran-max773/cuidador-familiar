@@ -3,7 +3,6 @@ import Script from "next/script";
 import "./globals.css";
 import { Header } from "@/components/layout/Header";
 import { BottomNav } from "@/components/layout/BottomNav";
-import { SosButton } from "@/components/layout/SosButton";
 import { AvisoGrupo } from "@/components/layout/AvisoGrupo";
 import { VolverAHoyNuevoDia } from "@/components/layout/VolverAHoyNuevoDia";
 
@@ -31,7 +30,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <AvisoGrupo />
           {children}
         </main>
-        <SosButton />
         <BottomNav />
         <VolverAHoyNuevoDia />
 

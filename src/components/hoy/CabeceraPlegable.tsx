@@ -45,10 +45,11 @@ export function CabeceraPlegable({ emoji, titulo, resumen, tono = "normal", abie
           onClick={onAlternar}
           aria-expanded={abierta}
           aria-describedby={!abierta ? idResumen : undefined}
-          className="flex-1 min-w-0 min-h-[48px] flex items-center gap-3 text-left rounded-2xl active:scale-[0.99] transition-transform"
+          className="flex-1 min-w-0 min-h-[48px] flex items-center gap-3 max-[339px]:gap-2 text-left rounded-2xl active:scale-[0.99] transition-transform"
         >
           <span className="text-2xl w-7 text-center flex-shrink-0" aria-hidden>{emoji}</span>
-          <span className="flex-1 min-w-0 truncate text-lg font-semibold text-gray-800 leading-tight">{titulo}</span>
+          {/* En móviles de 320 px, letra un punto menor: «Medicación» y «Mediciones» se cortaban */}
+          <span className="flex-1 min-w-0 truncate text-lg max-[339px]:text-base font-semibold text-gray-800 leading-tight">{titulo}</span>
           {/* «Ver» escrito con la tarjeta plegada: la flecha sola no basta para saber que se despliega.
               Abierta basta la flecha (con «Cerrar» no cabía junto a «Medicación» y «Añadir» en el móvil). */}
           <span className="flex-shrink-0 flex items-center gap-0.5 text-sm font-medium text-gray-600" aria-hidden>

@@ -122,9 +122,9 @@ export default function HoyPage() {
           (La foto public/hero-cuidado.jpg ya no se usa aquí; se conserva por si se quiere recuperar.) */}
       <div
         style={{ width: "100vw", marginLeft: "calc(-50vw + 50%)" }}
-        className="-mt-6 mb-5 bg-gradient-to-r from-warm-600 to-warm-300 rounded-b-3xl"
+        className="-mt-6 mb-3 bg-gradient-to-r from-warm-600 to-warm-300 rounded-b-3xl"
       >
-        <div className="max-w-2xl mx-auto px-4 pt-1 pb-5">
+        <div className="max-w-2xl mx-auto px-4 pt-1 pb-3">
           <h1 className="text-2xl font-bold text-white tracking-tight drop-shadow-sm">
             Cuidador Familiar
           </h1>
@@ -137,8 +137,9 @@ export default function HoyPage() {
       <AvisoGrupo enHoy />
       <TarjetaGuia />
 
-      <div className="space-y-3">
-        <div id="medicacion" className="scroll-mt-20 bg-sky-50 rounded-3xl px-4 py-3 border border-sky-100">
+      {/* Compacto (28-dic): en un móvil de ~390 px caben las 5 tarjetas sin bajar */}
+      <div className="space-y-2">
+        <div id="medicacion" className="scroll-mt-20 bg-sky-50 rounded-3xl px-4 py-2.5 border border-sky-100">
           <MedicacionSection abierta={abierta === "medicacion"} {...props.medicacion} />
           {abierta === "medicacion" && (
             <LinkHistorial href="/historial?tab=medicacion" texto="Ver historial de medicación"
@@ -146,7 +147,7 @@ export default function HoyPage() {
           )}
         </div>
 
-        <div id="tareas" className="scroll-mt-20 bg-sage-50 rounded-3xl px-4 py-3 border border-sage-100">
+        <div id="tareas" className="scroll-mt-20 bg-sage-50 rounded-3xl px-4 py-2.5 border border-sage-100">
           <TareasSection abierta={abierta === "tareas"} {...props.tareas} />
           {abierta === "tareas" && (
             <LinkHistorial href="/historial?tab=tareas" texto="Ver historial de tareas"
@@ -154,7 +155,7 @@ export default function HoyPage() {
           )}
         </div>
 
-        <div id="citas" className="scroll-mt-20 bg-amber-50 rounded-3xl px-4 py-3 border border-amber-100">
+        <div id="citas" className="scroll-mt-20 bg-amber-50 rounded-3xl px-4 py-2.5 border border-amber-100">
           <CitasSection abierta={abierta === "citas"} {...props.citas} />
           {abierta === "citas" && (
             <LinkHistorial href="/historial?tab=citas" texto="Ver historial de citas"
@@ -162,7 +163,7 @@ export default function HoyPage() {
           )}
         </div>
 
-        <div id="mediciones" className="scroll-mt-20 bg-rose-50 rounded-3xl px-4 py-3 border border-rose-100">
+        <div id="mediciones" className="scroll-mt-20 bg-rose-50 rounded-3xl px-4 py-2.5 border border-rose-100">
           <MedicionesSection abierta={abierta === "mediciones"} {...props.mediciones} />
           {abierta === "mediciones" && (
             <LinkHistorial href="/mediciones" texto="Ver todas las mediciones y su evolución"
@@ -170,7 +171,7 @@ export default function HoyPage() {
           )}
         </div>
 
-        <div id="diario" className="scroll-mt-20 bg-violet-50 rounded-3xl px-4 py-3 border border-violet-100">
+        <div id="diario" className="scroll-mt-20 bg-violet-50 rounded-3xl px-4 py-2.5 border border-violet-100">
           <DiarioSection abierta={abierta === "diario"} {...props.diario} />
           {abierta === "diario" && (
             <LinkHistorial href="/historial?tab=diario" texto="Ver todo el diario"

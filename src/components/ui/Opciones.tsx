@@ -25,7 +25,7 @@ export function BotonOpciones({ abierto, onClick, etiqueta }: { abierto: boolean
 
 export function PanelOpciones({ children, className }: { children: ReactNode; className?: string }) {
   // Al abrirse cerca del final de la pantalla quedaba tapado por la barra de abajo (revisión 28-dic):
-  // se desplaza lo justo para verlo entero; scroll-mb deja sitio a la barra y al botón SOS.
+  // se desplaza lo justo para verlo entero; scroll-mb deja sitio a la barra de abajo.
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => { ref.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, []);
   return (
