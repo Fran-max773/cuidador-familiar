@@ -160,14 +160,16 @@ export function useMedicacion() {
 
   // ── CRUD ───────────────────────────────────────────────────────────────────
   // completadasEn/tomasInfo opcionales: al cambiar de pauta, las tomas ya marcadas hoy pasan a la nueva
-  const agregar = async (datos: Omit<Medicacion, "id" | "completadasEn"> & { completadasEn?: string[] }) => {
+  // Devuelve el id nuevo si se guardó (en modo grupo, null si falló el servidor)
+  const agregar = async (datos: Omit<Medicacion, "id" | "completadasEn"> & { completadasEn?: string[] }): Promise<string | null> => {
     const completadas = datos.completadasEn ?? [];
     const info = datos.tomasInfo ?? {};
     if (!sesion) {
+      const idNuevo = crypto.randomUUID();
       setMedicacionesLocal((prev) => [
-        ...prev, { ...datos, id: crypto.randomUUID(), completadasEn: completadas, tomasInfo: info },
+        ...prev, { ...datos, id: idNuevo, completadasEn: completadas, tomasInfo: info },
       ]);
-      return;
+      return idNuevo;
     }
     const { data, error } = await supabase.from("medicaciones").insert({
       grupo_id: sesion.grupoId,
@@ -176,24 +178,31 @@ export function useMedicacion() {
       completadas_en: completadas,
       ...(Object.keys(info).length ? { tomas_info: info } : {}),
     }).select().single();
-    if (error) { console.error("Error al añadir medicación:", error); return; }
+    if (error) { console.error("Error al añadir medicación:", error); return null; }
     setMedicacionesRemoto((prev) => prev.some((m) => m.id === data.id) ? prev : [...prev, fromDb(data)]);
+    return data.id as string;
   };
 
-  const editar = async (id: string, datos: Omit<Medicacion, "id" | "completadasEn">) => {
+  // Devuelve true si se guardó. No toca las tomas (completadasEn/tomasInfo): otro familiar puede haber
+  // marcado alguna mientras se editaba, y una copia vieja las pisaría.
+  const editar = async (id: string, datos: Omit<Medicacion, "id" | "completadasEn">): Promise<boolean> => {
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { tomasInfo: _t, completadasEn: _c, id: _i, ...cambios } = datos as typeof datos & { completadasEn?: unknown; id?: unknown };
     if (!sesion) {
       setMedicacionesLocal((prev) =>
-        prev.map((m) => m.id === id ? { ...m, ...datos } : m)
+        prev.map((m) => m.id === id ? { ...m, ...cambios } : m)
       );
-      return;
+      return true;
     }
-    setMedicacionesRemoto((prev) =>
-      prev.map((m) => m.id === id ? { ...m, ...datos } : m)
-    );
-    await supabase.from("medicaciones").update({
+    const { error } = await supabase.from("medicaciones").update({
       nombre: datos.nombre, horas: datos.horas, dosis: datos.dosis,
       fecha_inicio: datos.fechaInicio, fecha_fin: datos.fechaFin,
     }).eq("id", id).eq("grupo_id", sesion.grupoId);
+    if (error) { console.error("Error al editar medicación:", error); return false; }
+    setMedicacionesRemoto((prev) =>
+      prev.map((m) => m.id === id ? { ...m, ...cambios } : m)
+    );
+    return true;
   };
 
   const eliminar = async (id: string) => {

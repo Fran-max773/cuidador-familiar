@@ -14,7 +14,7 @@ interface Props {
 export function FilaMedicion({ medicion: m, mostrarFecha = true, onEliminar, onEditar }: Props) {
   const cfg = TIPOS_MEDICION[m.tipo];
   return (
-    <div className="flex items-center gap-3 bg-white rounded-2xl border border-beige-200 px-4 py-3">
+    <div className="flex items-center gap-3 bg-white rounded-2xl border border-beige-200 px-4 py-3 print:[&_button]:hidden">
       <div className="w-10 h-10 rounded-xl bg-rose-50 flex items-center justify-center text-xl flex-shrink-0" aria-hidden>
         {cfg.emoji}
       </div>
@@ -43,7 +43,7 @@ export function FilaMedicion({ medicion: m, mostrarFecha = true, onEliminar, onE
       {onEditar && (
         <button
           onClick={() => onEditar(m)}
-          className="min-w-[44px] min-h-[44px] -mr-3 flex items-center justify-center text-gray-300 hover:text-sage-500 transition-colors flex-shrink-0"
+          className="min-w-[44px] min-h-[44px] -mr-3 flex items-center justify-center text-gray-500 hover:text-sage-600 transition-colors flex-shrink-0"
           aria-label="Corregir medición"
         >
           <Pencil size={15} />
@@ -52,7 +52,7 @@ export function FilaMedicion({ medicion: m, mostrarFecha = true, onEliminar, onE
       {onEliminar && (
         <button
           onClick={() => onEliminar(m.id)}
-          className="min-w-[44px] min-h-[44px] flex items-center justify-center text-gray-300 hover:text-red-400 transition-colors flex-shrink-0"
+          className="min-w-[44px] min-h-[44px] flex items-center justify-center text-gray-500 hover:text-red-500 transition-colors flex-shrink-0"
           aria-label="Eliminar medición"
         >
           <Trash2 size={16} />

@@ -218,7 +218,7 @@ export function TareasSection() {
                           "min-w-[44px] min-h-[44px] flex items-center justify-center transition-colors",
                           esUrgente
                             ? "text-red-500 hover:text-red-700"
-                            : "text-gray-300 hover:text-red-400"
+                            : "text-gray-500 hover:text-red-500"
                         )}
                         aria-label={esUrgente ? "Quitar urgencia" : "Marcar como urgente"}
                         title={esUrgente ? "Quitar urgencia" : "Marcar como urgente"}
@@ -227,7 +227,7 @@ export function TareasSection() {
                       </button>
                       <button
                         onClick={() => { setEditandoId(tarea.id); setTextoEdicion(tarea.texto); setAsignacionEdicion(tarea.asignadaA ?? ""); }}
-                        className="min-w-[44px] min-h-[44px] flex items-center justify-center text-gray-300 hover:text-sage-500 transition-colors"
+                        className="min-w-[44px] min-h-[44px] flex items-center justify-center text-gray-500 hover:text-sage-600 transition-colors"
                         aria-label="Editar"
                       >
                         <Pencil size={15} />
@@ -246,7 +246,7 @@ export function TareasSection() {
                   )}
                   <button
                     onClick={() => borrado.borrar(tarea.id, "Tarea borrada")}
-                    className="min-w-[44px] min-h-[44px] flex items-center justify-center text-gray-300 hover:text-red-400 transition-colors"
+                    className="min-w-[44px] min-h-[44px] flex items-center justify-center text-gray-500 hover:text-red-500 transition-colors"
                     aria-label="Eliminar"
                   >
                     <Trash2 size={15} />

@@ -194,14 +194,14 @@ export function CitasSection() {
                 <div className="flex flex-shrink-0">
                   <button
                     onClick={() => abrirEdicion(cita)}
-                    className="min-w-[44px] min-h-[44px] flex items-center justify-center text-gray-300 hover:text-sage-500 transition-colors"
+                    className="min-w-[44px] min-h-[44px] flex items-center justify-center text-gray-500 hover:text-sage-600 transition-colors"
                     aria-label="Editar cita"
                   >
                     <Pencil size={15} />
                   </button>
                   <button
                     onClick={() => borrado.borrar(cita.id, "Cita borrada")}
-                    className="min-w-[44px] min-h-[44px] flex items-center justify-center text-gray-300 hover:text-red-400 transition-colors"
+                    className="min-w-[44px] min-h-[44px] flex items-center justify-center text-gray-500 hover:text-red-500 transition-colors"
                     aria-label="Eliminar cita"
                   >
                     <Trash2 size={16} />

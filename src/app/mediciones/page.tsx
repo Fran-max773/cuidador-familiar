@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { Plus } from "lucide-react";
+import { Plus, Printer } from "lucide-react";
 import { useMediciones } from "@/hooks/useMediciones";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
@@ -8,11 +8,15 @@ import { Chip } from "@/components/mediciones/Chip";
 import { FilaMedicion } from "@/components/mediciones/FilaMedicion";
 import { GraficoMedicion } from "@/components/mediciones/GraficoMedicion";
 import { ModalMedicion } from "@/components/mediciones/ModalMedicion";
+import { TablaMediciones, ResumenMediciones } from "@/components/mediciones/TablaMediciones";
 import { TIPOS_MEDICION, ORDEN_TIPOS } from "@/lib/mediciones";
-import { formatearFecha } from "@/lib/utils";
+import { formatearFecha, fechaLocal } from "@/lib/utils";
 import type { Medicion, TipoMedicion } from "@/types";
 
 const TODAS = "__todas__";
+const PERIODOS: { etiqueta: string; dias: number | null }[] = [
+  { etiqueta: "7 días", dias: 7 }, { etiqueta: "1 mes", dias: 30 }, { etiqueta: "3 meses", dias: 90 }, { etiqueta: "Todo", dias: null },
+];
 
 function agruparPorFecha(lista: Medicion[]): [string, Medicion[]][] {
   const grupos = new Map<string, Medicion[]>();
@@ -27,6 +31,8 @@ export default function MedicionesPage() {
   const [persona, setPersona] = useState<string>(TODAS);
   const [tipo, setTipo] = useState<TipoMedicion | typeof TODAS>(TODAS);
   const [pendienteBorrar, setPendienteBorrar] = useState<string | null>(null);
+  const [vista, setVista] = useState<"tarjetas" | "tabla">("tarjetas");
+  const [periodoIdx, setPeriodoIdx] = useState(3);
 
   const personas = Array.from(new Set(mediciones.map((m) => m.persona))).filter(Boolean);
   const tiposConDatos = ORDEN_TIPOS.filter((t) => mediciones.some((m) => m.tipo === t));
@@ -35,7 +41,10 @@ export default function MedicionesPage() {
   const personaActiva = persona !== TODAS && !personas.includes(persona) ? TODAS : persona;
   const tipoActivo = tipo !== TODAS && !tiposConDatos.includes(tipo) ? TODAS : tipo;
 
-  const filtradas = mediciones.filter((m) =>
+  const dias = PERIODOS[periodoIdx].dias;
+  const desdeFecha = (() => { if (dias == null) return ""; const d = new Date(); d.setDate(d.getDate() - dias + 1); return fechaLocal(d); })();
+  const enPeriodo = mediciones.filter((m) => m.fecha >= desdeFecha);
+  const filtradas = enPeriodo.filter((m) =>
     (personaActiva === TODAS || m.persona === personaActiva) &&
     (tipoActivo === TODAS || m.tipo === tipoActivo)
   );
@@ -45,7 +54,7 @@ export default function MedicionesPage() {
 
   return (
     <div className="space-y-5 pb-6">
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex items-start justify-between gap-3 no-print">
         <p className="text-gray-500 text-base">
           Tensión, azúcar, temperatura… de tu familiar, tuyas o de quien quieras.
         </p>
@@ -66,7 +75,7 @@ export default function MedicionesPage() {
       ) : mediciones.length > 0 && (
         <>
           {personas.length > 1 && (
-            <div>
+            <div className="no-print">
               <p className="text-sm font-medium text-gray-600 mb-2">Persona</p>
               <div className="flex flex-wrap gap-2">
                 <Chip activo={personaActiva === TODAS} onClick={() => setPersona(TODAS)}>Todas</Chip>
@@ -77,7 +86,7 @@ export default function MedicionesPage() {
             </div>
           )}
 
-          <div>
+          <div className="no-print">
             <p className="text-sm font-medium text-gray-600 mb-2">Tipo</p>
             <div className="flex flex-wrap gap-2">
               <Chip activo={tipoActivo === TODAS} onClick={() => setTipo(TODAS)}>Todas</Chip>
@@ -89,7 +98,34 @@ export default function MedicionesPage() {
             </div>
           </div>
 
-          <Card>
+          <div className="no-print space-y-3">
+            <div>
+              <p className="text-sm font-medium text-gray-600 mb-2">Período</p>
+              <div className="flex flex-wrap gap-2">
+                {PERIODOS.map((p, i) => (
+                  <Chip key={p.etiqueta} activo={periodoIdx === i} onClick={() => setPeriodoIdx(i)}>{p.etiqueta}</Chip>
+                ))}
+              </div>
+            </div>
+            <div>
+              <p className="text-sm font-medium text-gray-600 mb-2">Cómo verlas</p>
+              <div className="flex gap-2">
+                <Chip activo={vista === "tarjetas"} onClick={() => setVista("tarjetas")}>Tarjetas</Chip>
+                <Chip activo={vista === "tabla"} onClick={() => setVista("tabla")}>Tabla</Chip>
+              </div>
+            </div>
+          </div>
+
+          <div className="hidden print:block">
+            <h1 className="text-xl font-bold text-gray-800">Mediciones de salud</h1>
+            <p className="text-sm text-gray-500">
+              {PERIODOS[periodoIdx].etiqueta === "Todo" ? "Todo el registro" : `Últimos ${PERIODOS[periodoIdx].etiqueta}`}
+              {personaActiva !== TODAS ? ` · ${personaActiva}` : ""}
+              {tipoActivo !== TODAS ? ` · ${TIPOS_MEDICION[tipoActivo].corta}` : ""}
+            </p>
+          </div>
+
+          <Card className={vista === "tabla" ? "print:hidden" : ""}>
             {tipoActivo === TODAS ? (
               <p className="text-sm text-gray-400 text-center py-4">
                 Elige un tipo (por ejemplo, Tensión) para ver el gráfico de su evolución.
@@ -105,13 +141,30 @@ export default function MedicionesPage() {
                 </p>
                 <GraficoMedicion
                   tipo={tipoActivo}
-                  mediciones={mediciones.filter((m) => m.tipo === tipoActivo && m.persona === personaGrafico)}
+                  mediciones={enPeriodo.filter((m) => m.tipo === tipoActivo && m.persona === personaGrafico)}
                 />
               </>
             )}
           </Card>
 
+          {vista === "tabla" ? (
+            <div className="space-y-4">
+              <TablaMediciones
+                mediciones={filtradas}
+                onEditar={(m) => { setEditando(m); setModalAbierto(true); }}
+                onEliminar={(m) => eliminar(m.id)}
+              />
+              <div>
+                <p className="text-sm font-medium text-gray-600 mb-2">Resumen del período</p>
+                <ResumenMediciones mediciones={filtradas} />
+              </div>
+              <Button variante="secundario" className="w-full no-print" onClick={() => window.print()}>
+                <Printer size={18} /> Imprimir / guardar como PDF
+              </Button>
+            </div>
+          ) : (
           <div className="space-y-4">
+            {filtradas.length === 0 && <p className="text-gray-400 text-center py-6">No hay mediciones en este período.</p>}
             {agruparPorFecha(filtradas).map(([fecha, lista]) => (
               <div key={fecha}>
                 <p className="text-sm font-medium text-gray-500 first-letter:uppercase mb-2">{formatearFecha(fecha)}</p>
@@ -142,6 +195,7 @@ export default function MedicionesPage() {
               </div>
             ))}
           </div>
+          )}
         </>
       )}
 

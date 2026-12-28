@@ -110,48 +110,76 @@ export function MedicacionSection() {
   // ¿Se están cambiando las horas de un medicamento que empezó antes de hoy?
   const cambiaPauta = !!medOriginal && medOriginal.fechaInicio < hoyStr &&
     Array.from(new Set(horas)).sort().join(",") !== [...medOriginal.horas].sort().join(",");
+  // ¿Hay tomas de hoy marcadas con horas que ya no estarán? Entonces el horario nuevo empieza mañana
+  // (si empezara hoy, esas tomas desaparecerían del historial).
+  const tomasHoyQueSeQuitan = cambiaPauta && medOriginal
+    ? medOriginal.completadasEn.filter((k) => k.startsWith(`${hoyStr}_`) && !horas.includes(k.split("_")[1]))
+    : [];
+  const empiezaManana = tomasHoyQueSeQuitan.length > 0;
 
   // Terminar: deja de aparecer en Hoy pero conserva su historial.
   // Si hoy ya se ha marcado alguna toma, termina hoy (para no perderla); si no, ayer.
-  const terminar = (med: Medicacion) => {
+  const [errorQuitar, setErrorQuitar] = useState("");
+  const terminar = async (med: Medicacion) => {
     const tomasHoy = med.completadasEn.some((k) => k.startsWith(`${hoyStr}_`));
-    editar(med.id, { ...med, fechaFin: tomasHoy || med.fechaInicio >= hoyStr ? hoyStr : ayer });
+    const ok = await editar(med.id, { ...med, fechaFin: tomasHoy || med.fechaInicio >= hoyStr ? hoyStr : ayer });
+    if (!ok) { setErrorQuitar("No se ha podido guardar. Comprueba la conexión e inténtalo de nuevo."); return; }
+    setErrorQuitar("");
     setOpcionesQuitar(null);
   };
 
   // Aviso al pulsar Guardar con datos obligatorios sin rellenar (en vez de no hacer nada)
   const [aviso, setAviso] = useState("");
+  const [guardando, setGuardando] = useState(false);
 
-  const handleGuardar = () => {
+  const handleGuardar = async () => {
     if (!nombre.trim()) { setAviso("Para guardar, escribe el nombre del medicamento."); return; }
     if (horas.length === 0 || horas.some((h) => !h)) { setAviso("Para guardar, revisa la hora de toma: no puede estar vacía."); return; }
     setAviso("");
+    if (guardando) return;
     const horasOrdenadas = Array.from(new Set(horas)).sort();
     const fechaFin =
       duracionIdx === -1
         ? fechaFinCustom || hoyStr
         : sumarDias(hoyStr, DURACIONES[duracionIdx].dias);
-    if (editandoId && medOriginal) {
+    if (editandoId && fechaFin < hoyStr) { setAviso("La fecha de fin no puede ser anterior a hoy. Para dejar de darlo, usa «Quitar»."); return; }
+    setGuardando(true);
+    // Siempre con los datos más recientes (otro familiar pudo marcar tomas mientras se editaba)
+    const actual = medicaciones.find((m) => m.id === editandoId) ?? medOriginal;
+    let ok = true;
+    if (editandoId && medOriginal && actual) {
       // Al editar se conserva la fecha de inicio: si no, el historial anterior desaparecería
       const datos = {
         nombre: nombre.trim(), horas: horasOrdenadas, dosis: dosis.trim(),
-        fechaInicio: medOriginal.fechaInicio, fechaFin, tomasInfo: medOriginal.tomasInfo,
+        fechaInicio: medOriginal.fechaInicio, fechaFin, tomasInfo: actual.tomasInfo,
       };
       if (cambiaPauta) {
-        // Cambian las horas de un medicamento que ya venía de antes: la pauta antigua se cierra ayer
-        // (su historial se queda con sus horas) y la nueva empieza hoy con las tomas ya marcadas hoy.
-        const delDiaDeHoy = medOriginal.completadasEn
+        // Cambian las horas de un medicamento que ya venía de antes: la pauta antigua se cierra (su historial
+        // se queda con sus horas) y la nueva empieza hoy con las tomas ya marcadas hoy que coinciden.
+        // Si hoy hay tomas de horas que se quitan, la antigua llega hasta hoy y la nueva empieza mañana.
+        const hayQuitadas = actual.completadasEn.some((k) => k.startsWith(`${hoyStr}_`) && !horasOrdenadas.includes(k.split("_")[1]));
+        const manana = sumarDias(hoyStr, 1);
+        const inicioNueva = hayQuitadas ? manana : hoyStr;
+        const delDiaDeHoy = hayQuitadas ? [] : actual.completadasEn
           .filter((k) => k.startsWith(`${hoyStr}_`) && horasOrdenadas.includes(k.split("_")[1]));
         const infoHoy = Object.fromEntries(
-          Object.entries(medOriginal.tomasInfo ?? {}).filter(([k]) => delDiaDeHoy.includes(k)));
-        editar(medOriginal.id, { ...medOriginal, fechaFin: ayer });
-        agregar({ ...datos, fechaInicio: hoyStr, completadasEn: delDiaDeHoy, tomasInfo: infoHoy });
+          Object.entries(actual.tomasInfo ?? {}).filter(([k]) => delDiaDeHoy.includes(k)));
+        // Primero se crea la nueva y solo si va bien se cierra la antigua (así nunca desaparece el medicamento)
+        const idNuevo = await agregar({ ...datos, fechaInicio: inicioNueva, fechaFin: fechaFin < inicioNueva ? inicioNueva : fechaFin, completadasEn: delDiaDeHoy, tomasInfo: infoHoy });
+        ok = idNuevo !== null;
+        if (idNuevo) {
+          ok = await editar(medOriginal.id, { ...actual, fechaFin: hayQuitadas ? hoyStr : ayer });
+          // Si no se pudo cerrar la antigua, se retira la nueva para no dejar el medicamento duplicado al reintentar
+          if (!ok) await eliminar(idNuevo);
+        }
       } else {
-        editar(editandoId, datos);
+        ok = await editar(editandoId, datos);
       }
     } else {
-      agregar({ nombre: nombre.trim(), horas: horasOrdenadas, dosis: dosis.trim(), fechaInicio: hoyStr, fechaFin });
+      ok = (await agregar({ nombre: nombre.trim(), horas: horasOrdenadas, dosis: dosis.trim(), fechaInicio: hoyStr, fechaFin })) !== null;
     }
+    setGuardando(false);
+    if (!ok) { setAviso("No se ha podido guardar. Comprueba la conexión e inténtalo de nuevo."); return; }
     setModalAbierto(false);
   };
 
@@ -206,17 +234,17 @@ export function MedicacionSection() {
                   <div className="flex flex-shrink-0">
                     <button
                       onClick={() => abrirEdicion(med)}
-                      className="min-w-[44px] min-h-[44px] flex items-center justify-center text-gray-300 hover:text-sage-500 transition-colors"
+                      className="min-w-[44px] min-h-[44px] px-2 flex items-center justify-center gap-1 text-sm text-gray-600 hover:text-sage-600 transition-colors"
                       aria-label="Editar medicamento"
                     >
-                      <Pencil size={15} />
+                      <Pencil size={15} /> Editar
                     </button>
                     <button
-                      onClick={() => setOpcionesQuitar(opcionesQuitar === med.id ? null : med.id)}
-                      className="min-w-[44px] min-h-[44px] flex items-center justify-center text-gray-300 hover:text-red-400 transition-colors"
-                      aria-label="Terminar o borrar este medicamento"
+                      onClick={() => { setErrorQuitar(""); setOpcionesQuitar(opcionesQuitar === med.id ? null : med.id); }}
+                      className="min-w-[44px] min-h-[44px] px-2 flex items-center justify-center gap-1 text-sm text-gray-600 hover:text-red-500 transition-colors"
+                      aria-label="Dejar de darlo o borrar este medicamento"
                     >
-                      <Trash2 size={16} />
+                      <Trash2 size={16} /> Quitar
                     </button>
                   </div>
                 </div>
@@ -224,19 +252,24 @@ export function MedicacionSection() {
                 {/* Quitar: terminar el tratamiento (se guarda el historial) o borrarlo del todo */}
                 {opcionesQuitar === med.id && (
                   <div className="mb-3 rounded-xl border border-beige-200 bg-beige-50 p-3 space-y-2">
+                    {med.fechaInicio >= hoyStr && (
+                      <p className="text-xs text-gray-500 text-center">Empezó hoy: aún no hay historial que guardar, así que solo se puede borrar.</p>
+                    )}
                     {med.fechaInicio < hoyStr && (
                       <>
+                        {errorQuitar && <p role="alert" className="text-sm font-medium text-red-600">{errorQuitar}</p>}
                         <Button className="w-full" onClick={() => terminar(med)}>
-                          Terminar el tratamiento
+                          Ya no lo toma (dejar de darlo)
                         </Button>
                         <p className="text-xs text-gray-500 text-center">
-                          Deja de salir aquí, pero su historial de tomas se guarda.
+                          Deja de salir en Hoy. Lo ya apuntado se guarda y lo verás en «Ver historial de medicación».
+                          {med.completadasEn.some((k) => k.startsWith(`${hoyStr}_`)) ? " Como hoy ya hay tomas marcadas, saldrá hoy por última vez." : ""}
                         </p>
                       </>
                     )}
                     <Button variante="peligro" className="w-full"
                       onClick={() => { setOpcionesQuitar(null); borrado.borrar(med.id, `${med.nombre} borrado`); }}>
-                      Borrar del todo{med.fechaInicio < hoyStr ? " (también su historial)" : ""}
+                      Borrar del todo{med.fechaInicio < hoyStr ? " (también lo ya apuntado)" : ""}
                     </Button>
                     <Button variante="secundario" className="w-full" onClick={() => setOpcionesQuitar(null)}>
                       Cancelar
@@ -508,6 +541,14 @@ export function MedicacionSection() {
             </button>
           </div>
 
+          {cambiaPauta && (
+            <p className="text-sm text-sky-800 bg-sky-50 border border-sky-200 rounded-xl px-3 py-2 -mt-2">
+              {empiezaManana
+                ? "Hoy ya has marcado tomas con el horario de antes, así que el horario nuevo empezará mañana. Hoy y los días anteriores no cambian."
+                : "El horario nuevo empieza hoy. Lo apuntado en días anteriores no cambia. Las tomas de hoy con la misma hora se mantienen."}
+            </p>
+          )}
+
           {/* Duración */}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2">
@@ -558,13 +599,6 @@ export function MedicacionSection() {
             </div>
           </div>
 
-          {cambiaPauta && (
-            <p className="text-sm text-sky-800 bg-sky-50 border border-sky-200 rounded-xl px-3 py-2">
-              Has cambiado las horas: la pauta nueva empieza hoy. Los días anteriores se guardan en el historial
-              con las horas de antes.
-            </p>
-          )}
-
           {aviso && (
             <p role="alert" className="text-sm font-medium text-red-600 bg-red-50 border border-red-200 rounded-xl py-2 pl-3 pr-16">
               {aviso}
@@ -580,7 +614,7 @@ export function MedicacionSection() {
             >
               Cancelar
             </Button>
-            <Button className="flex-1" onClick={handleGuardar}>
+            <Button className="flex-1" onClick={handleGuardar} disabled={guardando}>
               Guardar
             </Button>
           </div>

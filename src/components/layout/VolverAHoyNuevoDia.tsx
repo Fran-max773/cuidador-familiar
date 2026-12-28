@@ -2,24 +2,18 @@
 import { useEffect } from "react";
 import { fechaLocal } from "@/lib/utils";
 
-// Si la app se abre (o se vuelve a ella) en un día distinto al de la última vez,
-// recarga en la página Hoy: así no se queda en una pantalla intermedia de ayer
-// y las listas del día (tareas, tomas) se calculan con la fecha nueva.
-const CLAVE = "cf_ultimo_dia_abierta";
-
+// Si la app se queda abierta de un día para otro (pestaña o app instalada) y se vuelve a ella,
+// recarga la MISMA página para que las listas del día (tareas, tomas) se calculen con la fecha nueva.
+// Se compara con el día en que se cargó ESTA página (en memoria), no con un marcador compartido en
+// localStorage: otra pestaña lo habría actualizado y esta se quedaría con la fecha de ayer.
+// No cambia de ruta: así no se pierde el enlace de entrada (?tab=, UTM) ni se saca de /emergencias.
 export function VolverAHoyNuevoDia() {
   useEffect(() => {
-    // alCargar: la página se acaba de cargar (sus fechas ya son de hoy) → solo hace falta ir a Hoy si está en otra.
-    // Al volver a una pestaña o app que quedó abierta → recargar siempre, aunque ya esté en Hoy.
-    const comprobar = (alCargar: boolean) => {
-      const hoy = fechaLocal();
-      const ultimo = localStorage.getItem(CLAVE);
-      localStorage.setItem(CLAVE, hoy);
-      if (!ultimo || ultimo === hoy) return;
-      if (!alCargar || window.location.pathname !== "/") window.location.replace("/");
+    const diaDeCarga = fechaLocal();
+    const alVolver = () => {
+      if (document.visibilityState !== "visible") return;
+      if (fechaLocal() !== diaDeCarga) window.location.reload();
     };
-    comprobar(true);
-    const alVolver = () => { if (document.visibilityState === "visible") comprobar(false); };
     document.addEventListener("visibilitychange", alVolver);
     window.addEventListener("focus", alVolver);
     return () => {

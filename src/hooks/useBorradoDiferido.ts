@@ -4,7 +4,7 @@ import { useState, useRef, useEffect } from "react";
 // Borrado con "Deshacer": el elemento se oculta al momento y solo se borra de verdad
 // pasados unos segundos. Si se pulsa Deshacer antes, no se borra nada.
 // Si la página se cierra o se cambia de pantalla con un borrado pendiente, se borra en ese momento.
-const ESPERA_MS = 6000;
+const ESPERA_MS = 10000;
 
 export function useBorradoDiferido(eliminar: (id: string) => void | Promise<void>) {
   const [pendiente, setPendiente] = useState<{ id: string; texto: string } | null>(null);
@@ -38,9 +38,17 @@ export function useBorradoDiferido(eliminar: (id: string) => void | Promise<void
   };
 
   useEffect(() => {
-    const alSalir = () => ejecutarPendiente();
+    // En móvil, al pasar la app a segundo plano o cerrarla no siempre se dispara pagehide: se vigila también
+    // visibilitychange. Tras borrar se limpia el aviso para que no quede un "Deshacer" que ya no deshace.
+    const alSalir = () => { if (pendienteRef.current) { ejecutarPendiente(); setPendiente(null); } };
+    const alOcultar = () => { if (document.visibilityState === "hidden") alSalir(); };
     window.addEventListener("pagehide", alSalir);
-    return () => { window.removeEventListener("pagehide", alSalir); ejecutarPendiente(); };
+    document.addEventListener("visibilitychange", alOcultar);
+    return () => {
+      window.removeEventListener("pagehide", alSalir);
+      document.removeEventListener("visibilitychange", alOcultar);
+      ejecutarPendiente();
+    };
   }, []);
 
   return { idOculto: pendiente?.id ?? null, aviso: pendiente?.texto ?? null, borrar, deshacer };

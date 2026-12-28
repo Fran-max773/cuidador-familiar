@@ -89,13 +89,23 @@ const fromDbTarea = (r: any): Tarea => ({
   creadaPor: r.creada_por ?? "", descartada: r.descartada ?? false,
 });
 
-// Hasta cuántos días atrás se puede corregir el historial (lo más antiguo puede estar ya impreso para el médico)
-const DIAS_EDITABLES = 60;
-function limiteEdicion(): string {
-  const d = new Date(); d.setDate(d.getDate() - DIAS_EDITABLES);
+// Todo lo pasado se puede corregir (si no, lo antiguo quedaba atascado para siempre).
+// Lo de hace más de 60 días se avisa, porque puede estar ya impreso para el médico.
+const DIAS_AVISO = 60;
+function limiteAviso(): string {
+  const d = new Date(); d.setDate(d.getDate() - DIAS_AVISO);
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 }
-const esEditable = (fecha: string) => fecha >= limiteEdicion() && fecha <= hoyLocal();
+const esEditable = (fecha: string) => fecha <= hoyLocal();
+const esAntigua = (fecha: string) => fecha < limiteAviso();
+const MSG_ERROR = "No se ha podido guardar el último cambio. Comprueba la conexión y recarga la página.";
+const AVISO_ANTIGUA = "Es de hace más de 60 días: puede que ya lo hayas imprimido o enseñado al médico.";
+
+// Guarda en localStorage (modo sin grupo) aplicando un cambio a la lista
+function cambiarLocal<T>(clave: string, fn: (lista: T[]) => T[]) {
+  const lista: T[] = JSON.parse(localStorage.getItem(clave) ?? "[]");
+  localStorage.setItem(clave, JSON.stringify(fn(lista)));
+}
 
 function ConfirmacionInline({ texto, onSi, onNo }: { texto: string; onSi: () => void; onNo: () => void }) {
   return (
@@ -220,9 +230,10 @@ function MesMedicacion({ med, mes, dias, abiertoInicial, onToggleToma }: {
               </div>
               {clavePendiente && (
                 <ConfirmacionInline
-                  texto={tomaSet.has(clavePendiente)
+                  texto={(tomaSet.has(clavePendiente)
                     ? `¿Desmarcar la toma de las ${clavePendiente.split("_")[1]}?`
-                    : `¿Marcar como tomada la de las ${clavePendiente.split("_")[1]}?`}
+                    : `¿Marcar como tomada la de las ${clavePendiente.split("_")[1]}?`)
+                    + (esAntigua(dia) ? ` ${AVISO_ANTIGUA}` : "")}
                   onNo={() => setPendiente(null)}
                   onSi={() => { onToggleToma(med.id, clavePendiente, !tomaSet.has(clavePendiente)); setPendiente(null); }}
                 />
@@ -291,7 +302,7 @@ function SeccionMedicacion({ meds, desde, hasta, onToggleToma }: {
         {resumenes.length === 1
           ? "Toca un mes para ver el detalle día a día."
           : `${resumenes.length} medicamentos. Toca uno para ver el detalle día a día.`}
-        {" "}¿Olvidaste anotar una toma? Tócala para corregirla (hasta {DIAS_EDITABLES} días atrás).
+        {" "}¿Olvidaste anotar una toma? Tócala para corregirla.
       </p>
       {resumenes.map((r) => (
         // key con el rango: al cambiar de período, los acordeones vuelven a su estado inicial
@@ -327,33 +338,44 @@ function MesPlegable({ titulo, resumen, abiertoInicial, children }: {
 
 // ── Sección Tareas ────────────────────────────────────────────────────────────
 type MarcarTarea = (t: Tarea, completada: boolean) => void;
+interface AccionesTarea {
+  onMarcar: MarcarTarea;
+  onDescartar: (t: Tarea, descartada: boolean) => void;
+  onEditarTexto: (t: Tarea, texto: string) => void;
+  onBorrar: (t: Tarea) => void;
+}
 
-function FilaTareaHistorial({ t, onMarcar }: { t: Tarea; onMarcar: MarcarTarea }) {
-  const [confirmando, setConfirmando] = useState(false);
-  const editable = esEditable(t.fecha);
-  const circulo = (
-    <span className={cn(
-      "w-5 h-5 rounded-full flex-shrink-0 flex items-center justify-center",
-      t.completada ? "bg-sage-500 text-white" : "border-2 border-gray-200",
-      confirmando && "ring-2 ring-sage-400"
-    )}>
-      {t.completada && <Check size={11} strokeWidth={3} />}
-    </span>
+function BotonOpcion({ onClick, children, peligro }: { onClick: () => void; children: React.ReactNode; peligro?: boolean }) {
+  return (
+    <button
+      onClick={onClick}
+      className={cn(
+        "min-h-[44px] px-3 rounded-xl border text-sm font-medium",
+        peligro ? "border-red-200 bg-red-50 text-red-700" : "border-beige-200 bg-white text-gray-700"
+      )}
+    >
+      {children}
+    </button>
   );
+}
+
+function FilaTareaHistorial({ t, acciones }: { t: Tarea; acciones: AccionesTarea }) {
+  const [abierto, setAbierto] = useState(false);
+  const [modo, setModo] = useState<"editar" | "borrar" | null>(null);
+  const [texto, setTexto] = useState(t.texto);
+  const editable = esEditable(t.fecha);
+  const cerrar = () => { setAbierto(false); setModo(null); };
 
   return (
     <div>
       <div className="flex items-center gap-3 text-sm">
         <span className="w-12 text-gray-400 text-xs flex-shrink-0">{diaCorto(t.fecha)}</span>
-        {editable ? (
-          <button
-            onClick={() => setConfirmando((c) => !c)}
-            className="min-w-[36px] min-h-[36px] -mx-2 flex items-center justify-center flex-shrink-0"
-            aria-label={t.completada ? `Desmarcar: ${t.texto}` : `Marcar como hecha: ${t.texto}`}
-          >
-            {circulo}
-          </button>
-        ) : circulo}
+        <span className={cn(
+          "w-5 h-5 rounded-full flex-shrink-0 flex items-center justify-center",
+          t.completada ? "bg-sage-500 text-white" : "border-2 border-gray-200"
+        )}>
+          {t.completada && <Check size={11} strokeWidth={3} />}
+        </span>
         <div className="flex-1 py-1">
           <span className={cn("text-gray-800", (t.completada || t.descartada) && "line-through text-gray-400")}>
             {t.texto}
@@ -365,25 +387,74 @@ function FilaTareaHistorial({ t, onMarcar }: { t: Tarea; onMarcar: MarcarTarea }
             <span className="text-xs text-gray-400 ml-2">(descartada)</span>
           )}
         </div>
+        {editable && (
+          <button
+            onClick={() => { setAbierto((a) => !a); setModo(null); setTexto(t.texto); }}
+            aria-expanded={abierto}
+            className="min-h-[44px] px-3 text-sm font-medium text-gray-600 hover:text-sage-600 print:hidden flex-shrink-0"
+          >
+            Opciones
+          </button>
+        )}
       </div>
-      {confirmando && (
-        <ConfirmacionInline
-          texto={t.completada ? "¿Desmarcar esta tarea?" : "¿Marcar como hecha?"}
-          onNo={() => setConfirmando(false)}
-          onSi={() => { onMarcar(t, !t.completada); setConfirmando(false); }}
-        />
+      {abierto && editable && (
+        <div className="ml-12 mb-2 rounded-xl border border-beige-200 bg-beige-50 p-3 space-y-2 print:hidden">
+          {esAntigua(t.fecha) && <p className="text-xs text-amber-700">{AVISO_ANTIGUA}</p>}
+          {modo === null && (
+            <div className="grid grid-cols-2 gap-2">
+              <BotonOpcion onClick={() => { acciones.onMarcar(t, !t.completada); cerrar(); }}>
+                {t.completada ? "Desmarcar (no se hizo)" : "Marcar como hecha"}
+              </BotonOpcion>
+              {!t.completada && (
+                <BotonOpcion onClick={() => { acciones.onDescartar(t, !t.descartada); cerrar(); }}>
+                  {t.descartada ? "Recuperar (vuelve a pendiente)" : "Descartar (ya no hace falta)"}
+                </BotonOpcion>
+              )}
+              <BotonOpcion onClick={() => setModo("editar")}>Editar texto</BotonOpcion>
+              <BotonOpcion peligro onClick={() => setModo("borrar")}>Borrar</BotonOpcion>
+              <BotonOpcion onClick={cerrar}>Cerrar</BotonOpcion>
+            </div>
+          )}
+          {modo === "editar" && (
+            <div className="space-y-2">
+              <input
+                type="text"
+                value={texto}
+                onChange={(e) => setTexto(e.target.value)}
+                className="w-full px-3 py-2.5 rounded-xl border border-beige-200 text-gray-800 focus:outline-none focus:ring-2 focus:ring-sage-300"
+              />
+              <div className="flex gap-2 justify-end">
+                <BotonOpcion onClick={() => setModo(null)}>Cancelar</BotonOpcion>
+                <BotonOpcion onClick={() => { if (texto.trim()) { acciones.onEditarTexto(t, texto.trim()); cerrar(); } }}>Guardar</BotonOpcion>
+              </div>
+            </div>
+          )}
+          {modo === "borrar" && (
+            <ConfirmacionInline
+              texto="¿Borrar esta tarea para siempre? No se puede deshacer."
+              onNo={() => setModo(null)}
+              onSi={() => { acciones.onBorrar(t); cerrar(); }}
+            />
+          )}
+        </div>
       )}
     </div>
   );
 }
 
-function SeccionTareas({ tareas, claveRango, onMarcar }: { tareas: Tarea[]; claveRango: string; onMarcar: MarcarTarea }) {
+function SeccionTareas({ tareas, claveRango, acciones, onDescartarAntes }: {
+  tareas: Tarea[]; claveRango: string; acciones: AccionesTarea; onDescartarAntes: (ids: string[]) => void;
+}) {
+  const [limpiando, setLimpiando] = useState(false);
+  const [fechaLimite, setFechaLimite] = useState(hoyLocal());
+  const [confirmar, setConfirmar] = useState(false);
   if (!tareas.length) return <p className="text-gray-400 text-center py-8">No hay tareas en este período.</p>;
 
   const meses = agruparPorMes([...tareas].sort((a,b) => b.fecha.localeCompare(a.fecha)));
   const completadas = tareas.filter(t => t.completada).length;
   const descartadas = tareas.filter(t => !t.completada && t.descartada).length;
   const pendientes = tareas.length - completadas - descartadas;
+  const aDescartar = tareas.filter((t) => !t.completada && !t.descartada && t.fecha < fechaLimite);
 
   return (
     <div className="space-y-3">
@@ -391,8 +462,50 @@ function SeccionTareas({ tareas, claveRango, onMarcar }: { tareas: Tarea[]; clav
         {completadas} completadas · {pendientes} pendientes{descartadas ? ` · ${descartadas} descartadas` : ""} · {tareas.length} total
       </p>
       <p className="text-xs text-gray-400 print:hidden">
-        ¿Olvidaste marcar alguna? Toca el círculo para corregirla (hasta {DIAS_EDITABLES} días atrás).
+        ¿Algo mal apuntado? Toca «Opciones» en cada tarea para marcarla, descartarla, cambiar el texto o borrarla.
       </p>
+      {pendientes > 0 && (
+        <div className="print:hidden">
+          {!limpiando ? (
+            <button
+              onClick={() => setLimpiando(true)}
+              className="min-h-[44px] text-sm font-medium text-sage-700 underline"
+            >
+              Descartar de golpe las tareas pendientes antiguas…
+            </button>
+          ) : (
+            <div className="rounded-xl border border-beige-200 bg-beige-50 p-3 space-y-2">
+              <label className="block text-sm text-gray-700">
+                Descartar las pendientes de antes del:
+                <input
+                  type="date"
+                  value={fechaLimite}
+                  max={hoyLocal()}
+                  onChange={(e) => { setFechaLimite(e.target.value); setConfirmar(false); }}
+                  className="mt-1 w-full px-3 py-2.5 rounded-xl border border-beige-200 text-gray-800"
+                />
+              </label>
+              <p className="text-sm text-gray-600">
+                {aDescartar.length === 0
+                  ? "No hay tareas pendientes anteriores a esa fecha en este período."
+                  : `Se descartarán ${aDescartar.length} ${aDescartar.length === 1 ? "tarea" : "tareas"} (no se borran: quedan como «descartadas» y se pueden recuperar una a una).`}
+              </p>
+              {confirmar && aDescartar.length > 0 ? (
+                <ConfirmacionInline
+                  texto={`¿Descartar ${aDescartar.length}?`}
+                  onNo={() => setConfirmar(false)}
+                  onSi={() => { onDescartarAntes(aDescartar.map((t) => t.id)); setConfirmar(false); setLimpiando(false); }}
+                />
+              ) : (
+                <div className="flex gap-2 justify-end">
+                  <BotonOpcion onClick={() => { setLimpiando(false); setConfirmar(false); }}>Cancelar</BotonOpcion>
+                  {aDescartar.length > 0 && <BotonOpcion onClick={() => setConfirmar(true)}>Descartar</BotonOpcion>}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
       {meses.map(([mes, items], i) => (
         <MesPlegable
           key={`${mes}-${claveRango}`}
@@ -401,7 +514,7 @@ function SeccionTareas({ tareas, claveRango, onMarcar }: { tareas: Tarea[]; clav
           abiertoInicial={i === 0}
         >
           <div className="space-y-0.5">
-            {items.map((t) => <FilaTareaHistorial key={t.id} t={t} onMarcar={onMarcar} />)}
+            {items.map((t) => <FilaTareaHistorial key={t.id} t={t} acciones={acciones} />)}
           </div>
         </MesPlegable>
       ))}
@@ -418,7 +531,115 @@ const TIPOS_COLOR: Record<string, string> = {
   analisis: "bg-amber-100 text-amber-700", otro: "bg-gray-100 text-gray-600",
 };
 
-function SeccionCitas({ citas, claveRango }: { citas: Cita[]; claveRango: string }) {
+interface AccionesCita {
+  onRealizada: (c: Cita, realizada: boolean) => void;
+  onEditar: (c: Cita, datos: Pick<Cita, "titulo" | "fecha" | "hora" | "lugar" | "notas">) => void;
+  onBorrar: (c: Cita) => void;
+}
+
+function CampoTexto({ etiqueta, valor, onCambio, tipo = "text" }: {
+  etiqueta: string; valor: string; onCambio: (v: string) => void; tipo?: string;
+}) {
+  return (
+    <label className="block text-xs text-gray-600">
+      {etiqueta}
+      <input
+        type={tipo}
+        value={valor}
+        onChange={(e) => onCambio(e.target.value)}
+        className="mt-0.5 w-full px-3 py-2.5 rounded-xl border border-beige-200 text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-sage-300"
+      />
+    </label>
+  );
+}
+
+function FilaCitaHistorial({ c, hoy, acciones }: { c: Cita; hoy: string; acciones: AccionesCita }) {
+  const [abierto, setAbierto] = useState(false);
+  const [modo, setModo] = useState<"editar" | "borrar" | null>(null);
+  const [form, setForm] = useState({ titulo: c.titulo, fecha: c.fecha, hora: c.hora, lugar: c.lugar ?? "", notas: c.notas ?? "" });
+  const esPasadaOHoy = c.fecha <= hoy;
+  const esFutura = c.fecha > hoy;
+  const cerrar = () => { setAbierto(false); setModo(null); };
+
+  return (
+    <div className={cn("text-sm", c.realizada && "opacity-70")}>
+      <div className="flex items-start gap-3">
+        <span className="w-12 text-gray-400 text-xs flex-shrink-0 pt-1">{diaCorto(c.fecha)}</span>
+        <div className="flex-1">
+          <div className="flex items-center gap-2 flex-wrap mb-0.5">
+            <span className={cn("text-xs px-2 py-0.5 rounded-full font-medium", TIPOS_COLOR[c.tipo])}>
+              {TIPOS_LABEL[c.tipo]}
+            </span>
+            {c.realizada && (
+              <span className="text-xs px-2 py-0.5 rounded-full font-semibold bg-green-100 text-green-700">✓ Realizada</span>
+            )}
+            {!c.realizada && esPasadaOHoy && (
+              <span className="text-xs px-2 py-0.5 rounded-full font-semibold bg-red-100 text-red-700">Pendiente</span>
+            )}
+            {!c.realizada && esFutura && (
+              <span className="text-xs px-2 py-0.5 rounded-full font-semibold bg-sky-100 text-sky-700">Próxima</span>
+            )}
+          </div>
+          <p className="font-medium text-gray-800">{c.titulo}</p>
+          <p className="text-gray-500 text-xs">{c.hora}{c.lugar ? ` · ${c.lugar}` : ""}</p>
+          {c.notas && <p className="text-gray-400 text-xs italic mt-0.5">{c.notas}</p>}
+        </div>
+        <button
+          onClick={() => { setAbierto((a) => !a); setModo(null); }}
+          aria-expanded={abierto}
+          className="min-h-[44px] px-3 text-sm font-medium text-gray-600 hover:text-sage-600 print:hidden flex-shrink-0"
+        >
+          Opciones
+        </button>
+      </div>
+      {abierto && (
+        <div className="ml-12 mt-1 rounded-xl border border-beige-200 bg-beige-50 p-3 space-y-2 print:hidden">
+          {esAntigua(c.fecha) && <p className="text-xs text-amber-700">{AVISO_ANTIGUA}</p>}
+          {modo === null && (
+            <div className="grid grid-cols-2 gap-2">
+              <BotonOpcion onClick={() => { acciones.onRealizada(c, !c.realizada); cerrar(); }}>
+                {c.realizada ? "Quitar «realizada»" : "Marcar como realizada"}
+              </BotonOpcion>
+              <BotonOpcion onClick={() => { setForm({ titulo: c.titulo, fecha: c.fecha, hora: c.hora, lugar: c.lugar ?? "", notas: c.notas ?? "" }); setModo("editar"); }}>
+                Editar
+              </BotonOpcion>
+              <BotonOpcion peligro onClick={() => setModo("borrar")}>Borrar</BotonOpcion>
+              <BotonOpcion onClick={cerrar}>Cerrar</BotonOpcion>
+            </div>
+          )}
+          {modo === "editar" && (
+            <div className="space-y-2">
+              <CampoTexto etiqueta="Descripción" valor={form.titulo} onCambio={(v) => setForm((f) => ({ ...f, titulo: v }))} />
+              <div className="grid grid-cols-2 gap-2">
+                <CampoTexto etiqueta="Fecha" tipo="date" valor={form.fecha} onCambio={(v) => setForm((f) => ({ ...f, fecha: v }))} />
+                <CampoTexto etiqueta="Hora" tipo="time" valor={form.hora} onCambio={(v) => setForm((f) => ({ ...f, hora: v }))} />
+              </div>
+              <CampoTexto etiqueta="Lugar" valor={form.lugar} onCambio={(v) => setForm((f) => ({ ...f, lugar: v }))} />
+              <CampoTexto etiqueta="Notas" valor={form.notas} onCambio={(v) => setForm((f) => ({ ...f, notas: v }))} />
+              <div className="flex gap-2 justify-end">
+                <BotonOpcion onClick={() => setModo(null)}>Cancelar</BotonOpcion>
+                <BotonOpcion onClick={() => {
+                  if (!form.titulo.trim() || !form.fecha) return;
+                  acciones.onEditar(c, { ...form, titulo: form.titulo.trim() });
+                  cerrar();
+                }}>Guardar</BotonOpcion>
+              </div>
+            </div>
+          )}
+          {modo === "borrar" && (
+            <ConfirmacionInline
+              texto="¿Borrar esta cita para siempre? No se puede deshacer."
+              onNo={() => setModo(null)}
+              onSi={() => { acciones.onBorrar(c); cerrar(); }}
+            />
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SeccionCitas({ citas, claveRango, acciones }: { citas: Cita[]; claveRango: string; acciones: AccionesCita }) {
   const hoy = hoyLocal();
   if (!citas.length) return <p className="text-gray-400 text-center py-8">No hay citas en este período.</p>;
 
@@ -432,6 +653,9 @@ function SeccionCitas({ citas, claveRango }: { citas: Cita[]; claveRango: string
       <p className="text-sm text-gray-500">
         {proximas} próximas · {realizadas} realizadas · {pendientes > 0 ? `${pendientes} sin confirmar · ` : ""}{citas.length} total
       </p>
+      <p className="text-xs text-gray-400 print:hidden">
+        Toca «Opciones» en cada cita para marcarla como realizada, cambiarla o borrarla.
+      </p>
       {meses.map(([mes, items], i) => (
         <MesPlegable
           key={`${mes}-${claveRango}`}
@@ -440,42 +664,7 @@ function SeccionCitas({ citas, claveRango }: { citas: Cita[]; claveRango: string
           abiertoInicial={i === 0}
         >
           <div className="space-y-2">
-            {items.map((c) => {
-              const esPasadaOHoy = c.fecha <= hoy;
-              const esFutura = c.fecha > hoy;
-              return (
-                <div key={c.id} className={cn("flex items-start gap-3 text-sm", c.realizada && "opacity-70")}>
-                  <span className="w-12 text-gray-400 text-xs flex-shrink-0 pt-1">{diaCorto(c.fecha)}</span>
-                  <div className="flex-1">
-                    <div className="flex items-center gap-2 flex-wrap mb-0.5">
-                      <span className={cn("text-xs px-2 py-0.5 rounded-full font-medium", TIPOS_COLOR[c.tipo])}>
-                        {TIPOS_LABEL[c.tipo]}
-                      </span>
-                      {c.realizada && (
-                        <span className="text-xs px-2 py-0.5 rounded-full font-semibold bg-green-100 text-green-700">
-                          ✓ Realizada
-                        </span>
-                      )}
-                      {!c.realizada && esPasadaOHoy && (
-                        <span className="text-xs px-2 py-0.5 rounded-full font-semibold bg-red-100 text-red-700">
-                          Pendiente
-                        </span>
-                      )}
-                      {!c.realizada && esFutura && (
-                        <span className="text-xs px-2 py-0.5 rounded-full font-semibold bg-sky-100 text-sky-700">
-                          Próxima
-                        </span>
-                      )}
-                    </div>
-                    <p className="font-medium text-gray-800">{c.titulo}</p>
-                    <p className="text-gray-500 text-xs">
-                      {c.hora}{c.lugar ? ` · ${c.lugar}` : ""}
-                    </p>
-                    {c.notas && <p className="text-gray-400 text-xs italic mt-0.5">{c.notas}</p>}
-                  </div>
-                </div>
-              );
-            })}
+            {items.map((c) => <FilaCitaHistorial key={c.id} c={c} hoy={hoy} acciones={acciones} />)}
           </div>
         </MesPlegable>
       ))}
@@ -657,6 +846,7 @@ export default function HistorialPage() {
   const [cargando, setCargando]         = useState(true);
   const [sesion]                        = useState(getSesion);
   const [vistaCalendario, setVistaCalendario] = useState(false);
+  const [errorAccion, setErrorAccion] = useState("");
 
   // Ventana de meses naturales que termina en mesFin (por defecto, el mes actual).
   // La comparten la vista Lista y la vista Calendario.
@@ -717,6 +907,49 @@ export default function HistorialPage() {
     await supabase.from("tareas")
       .update({ completada, descartada: false, completada_por: cambios.completadaPor })
       .eq("id", t.id).eq("grupo_id", sesion.grupoId);
+  };
+
+  const descartarTarea = async (t: Tarea, descartada: boolean) => {
+    setTareas((prev) => prev.map((x) => x.id === t.id ? { ...x, descartada } : x));
+    if (!sesion) { cambiarLocal<Tarea>("cf_tareas", (l) => l.map((x) => x.id === t.id ? { ...x, descartada } : x)); return; }
+    const { error } = await supabase.from("tareas").update({ descartada }).eq("id", t.id).eq("grupo_id", sesion.grupoId); if (error) setErrorAccion(MSG_ERROR);
+  };
+  const editarTextoTarea = async (t: Tarea, texto: string) => {
+    setTareas((prev) => prev.map((x) => x.id === t.id ? { ...x, texto } : x));
+    if (!sesion) { cambiarLocal<Tarea>("cf_tareas", (l) => l.map((x) => x.id === t.id ? { ...x, texto } : x)); return; }
+    const { error } = await supabase.from("tareas").update({ texto }).eq("id", t.id).eq("grupo_id", sesion.grupoId); if (error) setErrorAccion(MSG_ERROR);
+  };
+  const borrarTarea = async (t: Tarea) => {
+    setTareas((prev) => prev.filter((x) => x.id !== t.id));
+    if (!sesion) { cambiarLocal<Tarea>("cf_tareas", (l) => l.filter((x) => x.id !== t.id)); return; }
+    const { error } = await supabase.from("tareas").delete().eq("id", t.id).eq("grupo_id", sesion.grupoId); if (error) setErrorAccion(MSG_ERROR);
+  };
+  const descartarVarias = async (ids: string[]) => {
+    const set = new Set(ids);
+    setTareas((prev) => prev.map((x) => set.has(x.id) ? { ...x, descartada: true } : x));
+    if (!sesion) { cambiarLocal<Tarea>("cf_tareas", (l) => l.map((x) => set.has(x.id) && !x.completada ? { ...x, descartada: true } : x)); return; }
+    // En lotes (una lista larga de ids no cabe en la URL) y solo las que siguen sin hacerse
+    for (let i = 0; i < ids.length; i += 50) {
+      const { error } = await supabase.from("tareas").update({ descartada: true })
+        .in("id", ids.slice(i, i + 50)).eq("grupo_id", sesion.grupoId).eq("completada", false);
+      if (error) { setErrorAccion(MSG_ERROR); return; }
+    }
+  };
+
+  const marcarCita = async (c: Cita, realizada: boolean) => {
+    setCitas((prev) => prev.map((x) => x.id === c.id ? { ...x, realizada } : x));
+    if (!sesion) { cambiarLocal<Cita>("cf_citas", (l) => l.map((x) => x.id === c.id ? { ...x, realizada } : x)); return; }
+    const { error } = await supabase.from("citas").update({ realizada }).eq("id", c.id).eq("grupo_id", sesion.grupoId); if (error) setErrorAccion(MSG_ERROR);
+  };
+  const editarCita = async (c: Cita, datos: Pick<Cita, "titulo" | "fecha" | "hora" | "lugar" | "notas">) => {
+    setCitas((prev) => prev.map((x) => x.id === c.id ? { ...x, ...datos } : x));
+    if (!sesion) { cambiarLocal<Cita>("cf_citas", (l) => l.map((x) => x.id === c.id ? { ...x, ...datos } : x)); return; }
+    const { error } = await supabase.from("citas").update(datos).eq("id", c.id).eq("grupo_id", sesion.grupoId); if (error) setErrorAccion(MSG_ERROR);
+  };
+  const borrarCita = async (c: Cita) => {
+    setCitas((prev) => prev.filter((x) => x.id !== c.id));
+    if (!sesion) { cambiarLocal<Cita>("cf_citas", (l) => l.filter((x) => x.id !== c.id)); return; }
+    const { error } = await supabase.from("citas").delete().eq("id", c.id).eq("grupo_id", sesion.grupoId); if (error) setErrorAccion(MSG_ERROR);
   };
 
   const toggleToma: ToggleToma = async (medId, clave, tomar) => {
@@ -897,6 +1130,8 @@ export default function HistorialPage() {
           </button>
         </div>
 
+        {errorAccion && <p role="alert" className="text-sm font-medium text-red-600 bg-red-50 border border-red-200 rounded-xl px-3 py-2">{errorAccion}</p>}
+
         {/* Contenido */}
         {cargando ? (
           <p className="text-gray-400 text-center py-12">Cargando...</p>
@@ -910,9 +1145,12 @@ export default function HistorialPage() {
               </>
             ) : (
               <>
-                {tab === "tareas"     && <SeccionTareas tareas={tareas} claveRango={`${desde}-${hasta}`} onMarcar={marcarTarea} />}
+                {tab === "tareas"     && <SeccionTareas tareas={tareas} claveRango={`${desde}-${hasta}`}
+                  acciones={{ onMarcar: marcarTarea, onDescartar: descartarTarea, onEditarTexto: editarTextoTarea, onBorrar: borrarTarea }}
+                  onDescartarAntes={descartarVarias} />}
                 {tab === "medicacion" && <SeccionMedicacion meds={meds} desde={desde} hasta={hasta} onToggleToma={toggleToma} />}
-                {tab === "citas"      && <SeccionCitas citas={citas} claveRango={`${desde}-${hasta}`} />}
+                {tab === "citas"      && <SeccionCitas citas={citas} claveRango={`${desde}-${hasta}`}
+                  acciones={{ onRealizada: marcarCita, onEditar: editarCita, onBorrar: borrarCita }} />}
               </>
             )}
           </div>
