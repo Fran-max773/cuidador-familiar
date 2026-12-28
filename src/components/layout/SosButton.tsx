@@ -5,7 +5,8 @@ import { Phone } from "lucide-react";
 
 export function SosButton() {
   const pathname = usePathname();
-  if (pathname === "/emergencias") return null;
+  // En el informe tapaba «Imprimir»; es una página para preparar en calma, no de urgencia
+  if (pathname === "/emergencias" || pathname === "/informe") return null;
 
   return (
     <Link

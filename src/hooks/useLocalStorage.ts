@@ -20,6 +20,11 @@ export function useLocalStorage<T>(key: string, valorInicial: T) {
 
   const guardar = (nuevoValor: T | ((val: T) => T)) => {
     try {
+      // Releer lo guardado: si otra pestaña cambió la lista, no se pisa con la copia vieja de esta
+      if (nuevoValor instanceof Function) {
+        const item = window.localStorage.getItem(key);
+        if (item) { try { ultimo.current = JSON.parse(item); } catch { /* se queda el de memoria */ } }
+      }
       const valorAGuardar =
         nuevoValor instanceof Function ? nuevoValor(ultimo.current) : nuevoValor;
       ultimo.current = valorAGuardar;

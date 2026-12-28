@@ -1,6 +1,8 @@
 "use client";
 import { useState } from "react";
-import { Trash2, MapPin, Check, Clock, CalendarPlus, Pencil } from "lucide-react";
+import Link from "next/link";
+import { MapPin, Check, Clock, CalendarPlus } from "lucide-react";
+import { BotonOpciones, BotonOpcion, PanelOpciones } from "@/components/ui/Opciones";
 import { useBorradoDiferido } from "@/hooks/useBorradoDiferido";
 import { AvisoDeshacer } from "@/components/ui/AvisoDeshacer";
 import { useCitas } from "@/hooks/useCitas";
@@ -48,6 +50,7 @@ export function CitasSection({ abierta, onAlternar, onUrgente }: PropsPlegable) 
   const hoy = fechaLocal();
   const [modalAbierto, setModalAbierto] = useState(false);
   const [editandoId, setEditandoId] = useState<string | null>(null);
+  const [opcionesDe, setOpcionesDe] = useState<string | null>(null);
   const FORM_VACIO: Omit<Cita, "id"> = { tipo: "medico", titulo: "", fecha: "", hora: "10:00", lugar: "", notas: "" };
   const [form, setForm] = useState<Omit<Cita, "id">>(FORM_VACIO);
 
@@ -228,25 +231,37 @@ export function CitasSection({ abierta, onAlternar, onUrgente }: PropsPlegable) 
                   </p>
                 </div>
 
-                {/* Editar y eliminar */}
-                <div className="flex flex-shrink-0">
-                  <button
-                    onClick={() => abrirEdicion(cita)}
-                    className="min-w-[44px] min-h-[44px] flex items-center justify-center text-gray-500 hover:text-sage-600 transition-colors"
-                    aria-label="Editar cita"
-                  >
-                    <Pencil size={15} />
-                  </button>
-                  <button
-                    onClick={() => borrado.borrar(cita.id, "Cita borrada")}
-                    className="min-w-[44px] min-h-[44px] flex items-center justify-center text-gray-500 hover:text-red-500 transition-colors"
-                    aria-label="Eliminar cita"
-                  >
-                    <Trash2 size={16} />
-                  </button>
-                </div>
                 {cita.notas && (
                   <p className="basis-full text-xs text-gray-500 italic pl-[5.5rem] -mt-2">{cita.notas}</p>
+                )}
+
+                {/* «⋯ Opciones» con las acciones escritas (antes, lápiz y papelera sin texto) */}
+                <div className="basis-full flex justify-end -my-2 -mr-2">
+                  <BotonOpciones abierto={opcionesDe === cita.id} onClick={() => setOpcionesDe((a) => a === cita.id ? null : cita.id)} etiqueta={cita.titulo} />
+                </div>
+                {opcionesDe === cita.id && (
+                  <PanelOpciones className="basis-full mt-0">
+                    <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-2">
+                      {pasada && (
+                        <BotonOpcion onClick={() => { setOpcionesDe(null); marcarRealizada(cita.id, !cita.realizada); }}>
+                          {cita.realizada ? "↩️ Desmarcar (no se hizo)" : "✓ Marcar como realizada"}
+                        </BotonOpcion>
+                      )}
+                      <BotonOpcion onClick={() => { setOpcionesDe(null); abrirEdicion(cita); }}>✏️ Cambiar la cita</BotonOpcion>
+                      <BotonOpcion peligro onClick={() => { setOpcionesDe(null); borrado.borrar(cita.id, "Cita borrada"); }}>🗑️ Borrar</BotonOpcion>
+                      <BotonOpcion onClick={() => setOpcionesDe(null)}>Cerrar</BotonOpcion>
+                    </div>
+                  </PanelOpciones>
+                )}
+
+                {/* Informe para llevar a esta cita */}
+                {!cita.realizada && cita.fecha >= hoy && (
+                  <Link
+                    href={`/informe?cita=${cita.id}`}
+                    className="basis-full flex items-center justify-center gap-2 min-h-[48px] rounded-xl border border-sky-200 bg-white text-sky-700 text-sm font-medium"
+                  >
+                    📄 Preparar informe para esta cita
+                  </Link>
                 )}
 
                 {/* Pasar al calendario (solo citas que aún no han pasado): fila propia, botones grandes y separados */}

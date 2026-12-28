@@ -10,8 +10,10 @@ const VERSION = 1;
 const LISTAS = {
   medicaciones: "cf_medicaciones",
   tareas: "cf_tareas",
+  tareasRepetidas: "cf_tareas_repetidas",
   citas: "cf_citas",
   mediciones: "cf_mediciones",
+  incidencias: "cf_incidencias",
   bienestar: "cf_bienestar",
 } as const;
 // Lista de ids de texto (tareas archivadas en este dispositivo)
@@ -108,9 +110,16 @@ export function restaurarCopia(c: CopiaSeguridad) {
     ...a, completadasEn: Array.from(new Set([...(a.completadasEn ?? []), ...(n.completadasEn ?? [])])),
     tomasInfo: { ...(n.tomasInfo ?? {}), ...(a.tomasInfo ?? {}) },
   }));
-  combinar(LISTAS.tareas, d.tareas);
+  // Tareas: una repetida que ya existe ese día en el dispositivo (con otro id) no se duplica
+  const locales = leerLista<{ id: string; serieId?: string; fecha?: string }>(LISTAS.tareas);
+  const claves = new Set(locales.filter((t) => t.serieId).map((t) => `${t.serieId}_${t.fecha}`));
+  const ids = new Set(locales.map((t) => t.id));
+  combinar(LISTAS.tareas, (d.tareas as { id: string; serieId?: string; fecha?: string }[])
+    .filter((t) => ids.has(t.id) || !t.serieId || !claves.has(`${t.serieId}_${t.fecha}`)));
+  combinar(LISTAS.tareasRepetidas, d.tareasRepetidas);
   combinar(LISTAS.citas, d.citas);
   combinar(LISTAS.mediciones, d.mediciones);
+  combinar(LISTAS.incidencias, d.incidencias);
   combinar(LISTAS.bienestar, d.bienestar);
 
   const ocultas = new Set([...leerLista<string>(CLAVE_OCULTAS), ...d.tareasOcultas]);

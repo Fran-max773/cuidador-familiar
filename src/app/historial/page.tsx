@@ -1,6 +1,8 @@
 "use client";
 import { useState, useEffect, useMemo } from "react";
-import { Printer, Pill, ClipboardList, CalendarDays, Check, X, List, LayoutGrid, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+import { Printer, Pill, ClipboardList, CalendarDays, Check, X, List, LayoutGrid, ChevronDown, ChevronLeft, ChevronRight, BookOpen } from "lucide-react";
+import { SeccionDiario } from "@/components/diario/SeccionDiario";
+import Link from "next/link";
 import { getSesion } from "@/hooks/useGrupo";
 import { supabase } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
@@ -8,7 +10,7 @@ import { textoToma, aplicarInfo, guardarInfoToma } from "@/lib/tomas";
 import type { Medicacion, Tarea, Cita } from "@/types";
 
 // ── Tipos ─────────────────────────────────────────────────────────────────────
-type Tab = "tareas" | "medicacion" | "citas";
+type Tab = "tareas" | "medicacion" | "citas" | "diario";
 
 const PERIODOS = [
   { label: "1 mes",   meses: 1  },
@@ -837,7 +839,7 @@ export default function HistorialPage() {
 
   useEffect(() => {
     const p = new URLSearchParams(window.location.search).get("tab");
-    if (p === "medicacion" || p === "tareas" || p === "citas") setTab(p);
+    if (p === "medicacion" || p === "tareas" || p === "citas" || p === "diario") setTab(p);
   }, []);
   const [periodoIdx, setPeriodo]         = useState(1);
   const [tareas, setTareas]             = useState<Tarea[]>([]);
@@ -865,6 +867,9 @@ export default function HistorialPage() {
   };
   const moverVentana = (sentido: 1 | -1) => setMesFin((m) => sumarMeses(m, sentido * numMeses));
 
+  // Las tareas apuntadas para otro día aún no son historial: solo hasta hoy (salen en Hoy, «Próximos días»)
+  const hastaTareas = hasta < hoyLocal() ? hasta : hoyLocal();
+
   useEffect(() => {
     setCargando(true);
 
@@ -872,7 +877,7 @@ export default function HistorialPage() {
       const t: Tarea[]      = JSON.parse(localStorage.getItem("cf_tareas")        ?? "[]");
       const c: Cita[]       = JSON.parse(localStorage.getItem("cf_citas")         ?? "[]");
       const m: Medicacion[] = JSON.parse(localStorage.getItem("cf_medicaciones")  ?? "[]");
-      setTareas(t.filter(x => x.fecha >= desde && x.fecha <= hasta));
+      setTareas(t.filter(x => x.fecha >= desde && x.fecha <= hastaTareas));
       setCitas(c.filter(x => x.fecha >= desde && x.fecha <= hasta));
       setMeds(m);
       setCargando(false);
@@ -881,7 +886,7 @@ export default function HistorialPage() {
         const gid = sesion.grupoId;
         const [{ data: t }, { data: c }, { data: m }] = await Promise.all([
           supabase.from("tareas").select("*").eq("grupo_id", gid)
-            .gte("fecha", desde).lte("fecha", hasta),
+            .gte("fecha", desde).lte("fecha", hastaTareas),
           supabase.from("citas").select("*").eq("grupo_id", gid)
             .gte("fecha", desde).lte("fecha", hasta),
           supabase.from("medicaciones").select("*").eq("grupo_id", gid),
@@ -892,7 +897,7 @@ export default function HistorialPage() {
         setCargando(false);
       })();
     }
-  }, [sesion?.grupoId, desde, hasta]);
+  }, [sesion?.grupoId, desde, hasta, hastaTareas]);
 
   // ── Corrección desde el historial ──
   // Al marcar o desmarcar, la tarea deja de estar "descartada" (vuelve a contar como hecha o pendiente)
@@ -976,9 +981,10 @@ export default function HistorialPage() {
     await guardarInfoToma(medId, sesion.grupoId, clave, tomar, sesion.miNombre);
   };
 
-  const perfil = useMemo(() => {
-    if (typeof window === "undefined") return null;
-    try { return JSON.parse(localStorage.getItem("cf_perfil") ?? "null"); } catch { return null; }
+  // El perfil se lee tras montar: leerlo al pintar daba un título distinto en el servidor (aviso de hidratación)
+  const [perfil, setPerfil] = useState<{ nombre?: string } | null>(null);
+  useEffect(() => {
+    try { setPerfil(JSON.parse(localStorage.getItem("cf_perfil") ?? "null")); } catch { setPerfil(null); }
   }, []);
 
   const tituloPrint = perfil?.nombre
@@ -989,6 +995,7 @@ export default function HistorialPage() {
     { id: "tareas",     label: "Tareas",     Icon: ClipboardList, color: "bg-sage-500 text-white shadow-sm",   colorInactivo: "bg-sage-200 text-sage-800 hover:bg-sage-300"      },
     { id: "medicacion", label: "Medicación", Icon: Pill,          color: "bg-purple-500 text-white shadow-sm", colorInactivo: "bg-purple-200 text-purple-800 hover:bg-purple-300" },
     { id: "citas",      label: "Citas",      Icon: CalendarDays,  color: "bg-sky-500 text-white shadow-sm",    colorInactivo: "bg-sky-200 text-sky-800 hover:bg-sky-300"          },
+    { id: "diario",     label: "Diario",     Icon: BookOpen,      color: "bg-violet-600 text-white shadow-sm", colorInactivo: "bg-violet-200 text-violet-800 hover:bg-violet-300" },
   ];
 
   return (
@@ -1026,7 +1033,7 @@ export default function HistorialPage() {
         <div className="hidden print:block mb-4">
           <h1 className="text-xl font-bold text-gray-800">{tituloPrint}</h1>
           <p className="text-sm text-gray-500 mt-1">
-            {tab === "tareas" ? "Tareas" : tab === "medicacion" ? "Medicación" : "Citas"}
+            {tab === "tareas" ? "Tareas" : tab === "medicacion" ? "Medicación" : tab === "citas" ? "Citas" : "Diario de incidencias"}
             {" · "}Período: {etiquetaVentana(mesIni, mesFin)}
           </p>
           <hr className="mt-2 border-gray-200" />
@@ -1086,17 +1093,18 @@ export default function HistorialPage() {
           </div>
 
           {/* Pestañas */}
-          <div className="flex gap-2">
+          <div className="flex gap-1.5">
             {tabs.map(({ id, label, Icon, color, colorInactivo }) => (
               <button
                 key={id}
                 onClick={() => setTab(id)}
                 className={cn(
-                  "flex-1 flex items-center justify-center gap-1.5 py-3 rounded-2xl text-sm font-semibold transition-all border",
+                  "flex-1 min-w-0 flex items-center justify-center gap-1 py-3 px-1 rounded-2xl text-sm font-semibold transition-all border",
                   tab === id ? cn(color, "border-gray-900") : cn(colorInactivo, "border-transparent")
                 )}
               >
-                <Icon size={15} />
+                {/* En móviles estrechos, solo el texto: con el icono «Medicación» no cabía */}
+                <Icon size={15} className="max-[399px]:hidden flex-shrink-0" />
                 {label}
               </button>
             ))}
@@ -1120,6 +1128,14 @@ export default function HistorialPage() {
             </button>
           </div>
 
+          {/* Informe para el médico (todo junto en una hoja) */}
+          <Link
+            href="/informe"
+            className="w-full flex items-center justify-center gap-2 min-h-[48px] rounded-xl bg-sky-600 text-white font-semibold text-sm"
+          >
+            📄 Preparar informe para el médico
+          </Link>
+
           {/* Botón imprimir */}
           <button
             onClick={() => window.print()}
@@ -1142,6 +1158,7 @@ export default function HistorialPage() {
                 {tab === "tareas"     && <CalendarioTareas tareas={tareas} calDesde={mesIni} calHasta={mesFin} />}
                 {tab === "medicacion" && <CalendarioMedicacion meds={meds} calDesde={mesIni} calHasta={mesFin} />}
                 {tab === "citas"      && <CalendarioCitas citas={citas} calDesde={mesIni} calHasta={mesFin} />}
+                {tab === "diario"     && <SeccionDiario desde={desde} hasta={hasta} />}
               </>
             ) : (
               <>
@@ -1151,6 +1168,7 @@ export default function HistorialPage() {
                 {tab === "medicacion" && <SeccionMedicacion meds={meds} desde={desde} hasta={hasta} onToggleToma={toggleToma} />}
                 {tab === "citas"      && <SeccionCitas citas={citas} claveRango={`${desde}-${hasta}`}
                   acciones={{ onRealizada: marcarCita, onEditar: editarCita, onBorrar: borrarCita }} />}
+                {tab === "diario"     && <SeccionDiario desde={desde} hasta={hasta} />}
               </>
             )}
           </div>

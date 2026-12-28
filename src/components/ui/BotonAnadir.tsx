@@ -6,6 +6,7 @@ const COLORES = {
   amber: "border-amber-300 text-amber-700 hover:bg-amber-50",
   rose:  "border-rose-200 text-rose-600 hover:bg-rose-50",
   sage:  "border-sage-300 text-sage-700 hover:bg-sage-50",
+  violet: "border-violet-300 text-violet-700 hover:bg-violet-50",
 };
 
 // etiqueta: nombre completo para el lector de pantalla («Añadir medicamento»), porque en Hoy hay 4 «Añadir» a la vista

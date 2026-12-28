@@ -24,6 +24,21 @@ export interface Tarea {
   asignadaA?: string;
   creadaPor?: string;
   descartada?: boolean;     // de un día pasado, ya no hace falta hacerla (sigue en el historial)
+  serieId?: string;         // si nace de una tarea que se repite (TareaRepetida.id)
+}
+
+// Regla de una tarea que se repite: cada día que toca se crea una Tarea normal con serieId
+export interface TareaRepetida {
+  id: string;
+  texto: string;
+  asignadaA?: string;
+  creadaPor?: string;
+  frecuencia: "dia" | "semana" | "mes";
+  diasSemana: number[];     // 0 = domingo … 6 = sábado (solo "semana")
+  diaMes?: number | null;   // 1-31 (solo "mes"; en meses más cortos, el último día)
+  desde: string;            // primer día en que puede tocar
+  activa: boolean;
+  ultimaGenerada?: string | null; // última fecha ya creada: una tarea borrada o movida no vuelve a salir
 }
 
 export interface Cita {
@@ -99,4 +114,16 @@ export interface SituacionFrecuente {
 export interface ConocimientoBase {
   palabrasClave: string[];
   respuesta: string;
+}
+
+// Diario de incidencias (tanda 3, 28-dic-2026): «se ha caído», «noche mala»… con fecha y hora
+export type TipoIncidencia = "caida" | "noche" | "comida" | "confusion" | "fiebre" | "orina" | "otra";
+
+export interface Incidencia {
+  id: string;
+  fecha: string;
+  hora: string;
+  tipo: TipoIncidencia;
+  texto: string;
+  apuntadaPor?: string;     // en grupo, quién la apuntó
 }

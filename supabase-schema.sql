@@ -119,3 +119,57 @@ ALTER PUBLICATION supabase_realtime ADD TABLE mediciones;
 
 -- Migración 2026-12-05: quién marcó cada toma y cuándo ({"2026-12-05_09:00": {"por": "Rosa", "en": "2026-12-05T08:12:00Z"}})
 ALTER TABLE medicaciones ADD COLUMN IF NOT EXISTS tomas_info jsonb NOT NULL DEFAULT '{}';
+
+
+-- ─────────────────────────────────────────────────────────────────────────────
+-- Migración 2026-12-28 (tanda 3): tareas que se repiten y diario de incidencias
+-- ─────────────────────────────────────────────────────────────────────────────
+-- Regla de repetición: se guarda una vez; cada día que toca se crea una tarea normal con serie_id.
+-- ultima_generada = última fecha para la que ya se creó (así una tarea borrada o movida no reaparece).
+CREATE TABLE IF NOT EXISTS tareas_repetidas (
+  id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  grupo_id        uuid REFERENCES grupos(id) ON DELETE CASCADE,
+  texto           text NOT NULL,
+  asignada_a      text DEFAULT '',
+  creada_por      text DEFAULT '',
+  frecuencia      text NOT NULL,              -- 'dia' | 'semana' | 'mes'
+  dias_semana     int[] NOT NULL DEFAULT '{}', -- 0 = domingo … 6 = sábado (solo 'semana')
+  dia_mes         int,                         -- 1-31 (solo 'mes'; si el mes es más corto, el último día)
+  desde           date NOT NULL,
+  activa          boolean NOT NULL DEFAULT true,
+  ultima_generada date,
+  creado_en       timestamptz DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS tareas_repetidas_grupo ON tareas_repetidas (grupo_id);
+
+ALTER TABLE tareas ADD COLUMN IF NOT EXISTS serie_id uuid;
+-- Dos móviles del grupo no pueden crear la misma tarea repetida dos veces el mismo día
+CREATE UNIQUE INDEX IF NOT EXISTS tareas_serie_fecha ON tareas (serie_id, fecha) WHERE serie_id IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS incidencias (
+  id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  grupo_id      uuid REFERENCES grupos(id) ON DELETE CASCADE,
+  fecha         date NOT NULL,
+  hora          text NOT NULL DEFAULT '',
+  tipo          text NOT NULL,                -- caida | noche | comida | confusion | fiebre | orina | otra
+  texto         text DEFAULT '',
+  apuntada_por  text DEFAULT '',
+  creado_en     timestamptz DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS incidencias_grupo_fecha ON incidencias (grupo_id, fecha DESC);
+
+ALTER TABLE tareas_repetidas ENABLE ROW LEVEL SECURITY;
+ALTER TABLE incidencias ENABLE ROW LEVEL SECURITY;
+-- Se puede ejecutar dos veces sin error
+DROP POLICY IF EXISTS "acceso_publico" ON tareas_repetidas;
+DROP POLICY IF EXISTS "acceso_publico" ON incidencias;
+CREATE POLICY "acceso_publico" ON tareas_repetidas FOR ALL USING (true) WITH CHECK (true);
+CREATE POLICY "acceso_publico" ON incidencias FOR ALL USING (true) WITH CHECK (true);
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE tareas_repetidas, incidencias TO anon, authenticated;
+DO $$ BEGIN
+  ALTER PUBLICATION supabase_realtime ADD TABLE tareas_repetidas;
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN
+  ALTER PUBLICATION supabase_realtime ADD TABLE incidencias;
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+-- IMPORTANTE: ejecutar ANTES de publicar el código (crear grupo ya manda serie_id en las tareas)

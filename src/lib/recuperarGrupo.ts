@@ -3,10 +3,11 @@
 // Es idempotente: se puede repetir sin duplicar nada (se combina por id).
 import { supabase } from "@/lib/supabase";
 import { fromDb as medFromDb } from "@/hooks/useMedicacion";
-import { fromDb as tareaFromDb } from "@/hooks/useTareas";
+import { fromDb as tareaFromDb, repetidaFromDb } from "@/hooks/useTareas";
 import { fromDb as citaFromDb } from "@/hooks/useCitas";
 import { fromDb as medicionFromDb } from "@/hooks/useMediciones";
-import type { Medicacion } from "@/types";
+import { fromDb as incidenciaFromDb } from "@/hooks/useIncidencias";
+import type { Medicacion, Tarea } from "@/types";
 
 export interface ResumenRecuperacion {
   medicaciones: number; tareas: number; citas: number; mediciones: number;
@@ -37,6 +38,14 @@ function combinar<T extends { id: string }>(clave: string, remotos: T[]): number
   return remotos.length;
 }
 
+// Una tarea repetida ya creada en el dispositivo ese día no se trae otra vez con otro id
+function sinRepetidaDuplicada(remotas: Tarea[]): Tarea[] {
+  const locales = leer<Tarea>("cf_tareas");
+  const claves = new Set(locales.filter((t) => t.serieId).map((t) => `${t.serieId}_${t.fecha}`));
+  const ids = new Set(locales.map((t) => t.id));
+  return remotas.filter((t) => ids.has(t.id) || !t.serieId || !claves.has(`${t.serieId}_${t.fecha}`));
+}
+
 async function todo(tabla: string, grupoId: string) {
   const { data, error } = await supabase.from(tabla).select("*").eq("grupo_id", grupoId).limit(10000);
   if (error) throw error;
@@ -62,9 +71,15 @@ export async function recuperarDatosDelGrupo(grupoId: string): Promise<ResumenRe
   }
   localStorage.setItem("cf_medicaciones", JSON.stringify(Array.from(porId.values())));
 
+  // Tareas que se repiten (desde dic-2026): si la tabla no responde, se sigue sin ellas
+  try { combinar("cf_tareas_repetidas", (await todo("tareas_repetidas", grupoId)).map(repetidaFromDb)); }
+  catch (e) { console.error("No se han podido traer las tareas que se repiten:", e); }
+  try { combinar("cf_incidencias", (await todo("incidencias", grupoId)).map(incidenciaFromDb)); }
+  catch (e) { console.error("No se ha podido traer el diario:", e); }
+
   return {
     medicaciones: medsRemotas.length,
-    tareas: combinar("cf_tareas", tareas.map(tareaFromDb)),
+    tareas: combinar("cf_tareas", sinRepetidaDuplicada(tareas.map(tareaFromDb))),
     citas: combinar("cf_citas", citas.map(citaFromDb)),
     mediciones: combinar("cf_mediciones", mediciones.map(medicionFromDb)),
   };

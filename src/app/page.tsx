@@ -6,6 +6,7 @@ import { MedicacionSection } from "@/components/hoy/MedicacionSection";
 import { TareasSection } from "@/components/hoy/TareasSection";
 import { CitasSection } from "@/components/hoy/CitasSection";
 import { MedicionesSection } from "@/components/hoy/MedicionesSection";
+import { DiarioSection } from "@/components/hoy/DiarioSection";
 import { TarjetaGuia } from "@/components/hoy/TarjetaGuia";
 import { AvisoGrupo } from "@/components/layout/AvisoGrupo";
 
@@ -39,8 +40,8 @@ function useFechaHoy() {
 // - las 4 secciones salen plegadas con su resumen y solo hay una abierta a la vez;
 // - al entrar (primeros 10 s) se abre sola la de más prioridad con algo urgente (toma sin marcar o cita hoy);
 // - no se recuerda qué quedó abierto; los enlaces /#medicacion, #tareas… abren esa tarjeta.
-type Seccion = "medicacion" | "tareas" | "citas" | "mediciones";
-const SECCIONES: Seccion[] = ["medicacion", "tareas", "citas", "mediciones"];
+type Seccion = "medicacion" | "tareas" | "citas" | "mediciones" | "diario";
+const SECCIONES: Seccion[] = ["medicacion", "tareas", "citas", "mediciones", "diario"];
 const ORDEN_URGENCIA: Seccion[] = ["medicacion", "citas"];
 const ALTO_CABECERA = 80; // la cabecera fija de arriba tapa unos 70 px
 const PLAZO_AUTO_MS = 10_000; // tiempo tras entrar en el que aún se puede abrir sola una tarjeta urgente
@@ -112,7 +113,7 @@ export default function HoyPage() {
   // Funciones estables por sección (useMemo) para no repetir avisos en cada render
   const props = useMemo(() => {
     const de = (s: Seccion) => ({ onAlternar: () => alternar(s), onUrgente: (u: boolean) => avisoUrgente(s, u) });
-    return { medicacion: de("medicacion"), tareas: de("tareas"), citas: de("citas"), mediciones: de("mediciones") };
+    return { medicacion: de("medicacion"), tareas: de("tareas"), citas: de("citas"), mediciones: de("mediciones"), diario: de("diario") };
   }, [alternar, avisoUrgente]);
 
   return (
@@ -166,6 +167,14 @@ export default function HoyPage() {
           {abierta === "mediciones" && (
             <LinkHistorial href="/mediciones" texto="Ver todas las mediciones y su evolución"
               claseColor="border-rose-200 text-rose-600" />
+          )}
+        </div>
+
+        <div id="diario" className="scroll-mt-20 bg-violet-50 rounded-3xl px-4 py-3 border border-violet-100">
+          <DiarioSection abierta={abierta === "diario"} {...props.diario} />
+          {abierta === "diario" && (
+            <LinkHistorial href="/historial?tab=diario" texto="Ver todo el diario"
+              claseColor="border-violet-300 text-violet-700" />
           )}
         </div>
       </div>

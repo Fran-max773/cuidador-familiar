@@ -22,8 +22,9 @@ export function Modal({ abierto, onCerrar, titulo, children, className }: ModalP
 
   if (!abierto) return null;
 
+  // z-[60]: por encima del botón SOS (z-50), que tapaba campos del formulario (p. ej. «Hora»)
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-black/30 backdrop-blur-sm">
+    <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center sm:p-4 bg-black/30 backdrop-blur-sm">
       <div
         className={cn(
           "bg-white w-full sm:max-w-lg sm:rounded-2xl rounded-t-2xl shadow-xl flex flex-col",

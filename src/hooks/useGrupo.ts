@@ -1,7 +1,7 @@
 "use client";
 import { useState, useEffect } from "react";
 import { supabase } from "@/lib/supabase";
-import type { Medicacion, Tarea, Cita, Medicion, PerfilFamiliar } from "@/types";
+import type { Medicacion, Tarea, TareaRepetida, Cita, Medicion, PerfilFamiliar, Incidencia } from "@/types";
 import { GRUPOS_DISPONIBLES } from "@/lib/grupoConfig";
 
 export interface SesionGrupo {
@@ -67,10 +67,40 @@ async function migrarDatosLocales(grupoId: string, miNombre: string) {
       fallo("medicaciones", error);
     }
 
+    // Tareas que se repiten: ids nuevos y el mapa viejo → nuevo para enlazar sus tareas (serie_id)
+    const repetidas: TareaRepetida[] = JSON.parse(localStorage.getItem("cf_tareas_repetidas") ?? "[]");
+    const nuevaSerie = new Map<string, string>();
+    if (repetidas.length) {
+      const filas = repetidas.map((r) => {
+        const id = nuevoId();
+        nuevaSerie.set(r.id, id);
+        return {
+          id, grupo_id: grupoId, texto: r.texto, asignada_a: r.asignadaA ?? "", creada_por: r.creadaPor || miNombre,
+          frecuencia: r.frecuencia, dias_semana: r.diasSemana ?? [], dia_mes: r.diaMes ?? null,
+          desde: r.desde, activa: r.activa, ultima_generada: r.ultimaGenerada ?? null,
+        };
+      });
+      const { error } = await supabase.from("tareas_repetidas").insert(filas);
+      fallo("tareas_repetidas", error);
+      if (error) nuevaSerie.clear();
+    }
+
     const tareas: Tarea[] = JSON.parse(localStorage.getItem("cf_tareas") ?? "[]");
-    if (tareas.length) {
+    // Una sola tarea por (serie, día): el índice único del grupo rechazaría el insert ENTERO si hubiera dos
+    // (la repetida duplicada se salta: subirla sin serie la dejaba doble en la lista)
+    const vistas = new Set<string>();
+    const serieDe = (t: Tarea) => (t.serieId ? nuevaSerie.get(t.serieId) : undefined) ?? null;
+    const tareasSubir = tareas.filter((t) => {
+      const s = serieDe(t);
+      if (!s) return true;
+      const k = `${s}_${t.fecha}`;
+      if (vistas.has(k)) return false;
+      vistas.add(k);
+      return true;
+    });
+    if (tareasSubir.length) {
       const { error } = await supabase.from("tareas").insert(
-        tareas.map((t) => ({
+        tareasSubir.map((t) => ({
           id: nuevoId(),
           grupo_id: grupoId,
           texto: t.texto,
@@ -81,9 +111,22 @@ async function migrarDatosLocales(grupoId: string, miNombre: string) {
           asignada_a: t.asignadaA ?? "",
           creada_por: t.creadaPor ?? "",
           descartada: !!t.descartada,
+          serie_id: serieDe(t),
         }))
       );
       fallo("tareas", error);
+    }
+
+    // Diario: se comparte con toda la familia (lo apuntado aquí lo apuntó quien crea el grupo)
+    const incidencias: Incidencia[] = JSON.parse(localStorage.getItem("cf_incidencias") ?? "[]");
+    if (incidencias.length) {
+      const { error } = await supabase.from("incidencias").insert(
+        incidencias.map((i) => ({
+          id: nuevoId(), grupo_id: grupoId, fecha: i.fecha, hora: i.hora ?? "", tipo: i.tipo,
+          texto: i.texto ?? "", apuntada_por: i.apuntadaPor || miNombre,
+        }))
+      );
+      fallo("incidencias", error);
     }
 
     const citas: Cita[] = JSON.parse(localStorage.getItem("cf_citas") ?? "[]");
