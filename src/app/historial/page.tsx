@@ -1137,6 +1137,22 @@ function PanelDia({ fecha, hoy, tab, tareasDia, citasDia, meds, accionesTarea, a
   );
 }
 
+// Desplegable de período (1 mes, 3 meses...): letra de 16 px para que el iPhone no amplíe al tocarlo
+function SelectorPeriodo({ etiqueta, valor, onCambiar }: { etiqueta: string; valor: number; onCambiar: (i: number) => void }) {
+  return (
+    <label className="inline-flex items-center gap-2 text-sm text-gray-700">
+      {etiqueta}:
+      <select
+        value={valor}
+        onChange={(e) => onCambiar(Number(e.target.value))}
+        className="min-h-[44px] rounded-xl border border-beige-200 bg-white px-2 text-base text-gray-800"
+      >
+        {PERIODOS.map((p, i) => <option key={i} value={i}>{p.label}</option>)}
+      </select>
+    </label>
+  );
+}
+
 // ── Página principal ──────────────────────────────────────────────────────────
 export default function HistorialPage() {
   const [tab, setTab] = useState<Tab>("tareas");
@@ -1179,12 +1195,9 @@ export default function HistorialPage() {
   // Hacia delante solo hasta 12 meses (citas futuras); hacia atrás sin límite
   const puedeAvanzar = mesFin < sumarMeses(mesActual(), 12);
 
-  const seleccionarPeriodo = (i: number) => {
-    setPeriodo(i);
-    setMesFin(mesActual());
-    setMesCal(mesActual());
-    setDiaSel(null);
-  };
+  // Cambiar cuántos meses: la ventana sigue acabando en el mes que se ve (no salta al actual,
+  // ni mueve el calendario ni cierra el día abierto). Igual en Lista, Diario y la caja de imprimir.
+  const seleccionarPeriodo = (i: number) => setPeriodo(i);
   const moverVentana = (sentido: 1 | -1) => {
     const nuevoFin = sumarMeses(mesFin, sentido * numMeses);
     setMesFin(nuevoFin);
@@ -1196,16 +1209,20 @@ export default function HistorialPage() {
     setMesCal(mesActual());
     setDiaSel(null);
   };
+  // Atajo «Imprimir o médico ↓»: baja a la caja final y lleva allí el foco (teclado y lector de pantalla)
+  const irACajaImprimir = () => {
+    const suave = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    document.getElementById("imprimir")?.scrollIntoView({ behavior: suave ? "smooth" : "auto", block: "start" });
+    document.getElementById("imprimir-titulo")?.focus({ preventScroll: true });
+  };
+  // Calendario de un mes en pantalla (el Diario no tiene calendario: usa la lista con navegador)
+  const calPantalla = vistaCalendario && tab !== "diario";
 
-  // Cambiar el mes del calendario de pantalla. Si se sale del período elegido, el período
-  // se mueve con él (así lo que se imprime es lo que se está viendo). false = no se puede.
+  // Cambiar el mes del calendario de pantalla. Lo que se imprime acaba SIEMPRE en el mes que
+  // se ve (en las dos direcciones), como dice la caja de imprimir. false = no se puede.
   const irAMesCal = (nuevo: string): boolean => {
-    if (nuevo > mesFin) {
-      if (!puedeAvanzar) return false;
-      setMesFin(sumarMeses(mesFin, numMeses));
-    } else if (nuevo < mesIni) {
-      setMesFin(sumarMeses(mesFin, -numMeses));
-    }
+    if (nuevo > ultimoMesPosible) return false;
+    setMesFin(nuevo);
     setMesCal(nuevo);
     return true;
   };
@@ -1382,9 +1399,9 @@ export default function HistorialPage() {
       {/* CSS impresión: siempre A4 horizontal para máxima legibilidad */}
       <style>{`
         @media print {
-          @page { size: A4 landscape; margin: ${vistaCalendario ? "6mm" : "12mm"}; }
+          @page { size: A4 landscape; margin: ${calPantalla ? "6mm" : "12mm"}; }
           main { padding: 0 !important; }
-          ${vistaCalendario ? `
+          ${calPantalla ? `
           .cal-mes-completo {
             page-break-after: always !important;
             break-after: page !important;
@@ -1407,8 +1424,8 @@ export default function HistorialPage() {
         }
       `}</style>
 
-      {/* Título solo para impresión — oculto en calendario (cada mes ya lleva cabecera) */}
-      {!vistaCalendario && (
+      {/* Título solo para impresión — oculto en calendario (cada mes ya lleva cabecera); el Diario sí lo lleva */}
+      {!calPantalla && (
         <div className="hidden print:block mb-4">
           <h1 className="text-xl font-bold text-gray-800">{tituloPrint}</h1>
           <p className="text-sm text-gray-500 mt-1">
@@ -1420,63 +1437,9 @@ export default function HistorialPage() {
       )}
 
       <div className="space-y-5 print:space-y-4">
-        {/* Controles — ocultos al imprimir */}
-        <div className="no-print space-y-4">
-          {/* Selector de período */}
-          <div className="space-y-2">
-            <div className="flex gap-2 flex-wrap">
-              {PERIODOS.map((p, i) => (
-                <button
-                  key={i}
-                  onClick={() => seleccionarPeriodo(i)}
-                  className={cn(
-                    "px-4 py-2 rounded-xl text-sm font-medium border transition-all",
-                    periodoIdx === i
-                      ? "bg-sky-500 text-white border-sky-500"
-                      : "border-beige-200 text-gray-600 hover:bg-beige-50"
-                  )}
-                >
-                  {p.label}
-                </button>
-              ))}
-            </div>
-            {/* En el calendario, el mes se cambia con sus propias flechas; aquí solo se dice qué se imprime */}
-            {vistaCalendario && tab !== "diario" && (
-              <p className="text-sm text-gray-600">
-                Al imprimir salen: <span className="font-semibold text-gray-800">{etiquetaVentana(mesIni, mesFin)}</span> (un mes por hoja).
-              </p>
-            )}
-            {/* Navegador de meses */}
-            <div className={cn("flex items-center gap-2", vistaCalendario && tab !== "diario" && "hidden")}>
-              <button
-                onClick={() => moverVentana(-1)}
-                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl border border-beige-200 text-gray-600 hover:bg-beige-50"
-                aria-label={numMeses === 1 ? "Mes anterior" : `${numMeses} meses anteriores`}
-              >
-                <ChevronLeft size={22} />
-              </button>
-              <div className="flex-1 text-center">
-                <p className="font-semibold text-gray-800">{etiquetaVentana(mesIni, mesFin)}</p>
-                {!esMesActual && (
-                  <button
-                    onClick={volverAEsteMes}
-                    className="text-xs text-sky-600 underline min-h-[24px]"
-                  >
-                    Volver a este mes
-                  </button>
-                )}
-              </div>
-              <button
-                onClick={() => moverVentana(1)}
-                disabled={!puedeAvanzar}
-                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl border border-beige-200 text-gray-600 hover:bg-beige-50 disabled:opacity-30 disabled:cursor-not-allowed"
-                aria-label={numMeses === 1 ? "Mes siguiente" : `${numMeses} meses siguientes`}
-              >
-                <ChevronRight size={22} />
-              </button>
-            </div>
-          </div>
-
+        {/* Controles — ocultos al imprimir. Arriba solo lo justo para llegar al contenido;
+            imprimir y el informe van en una caja al final (#imprimir) */}
+        <div className="no-print space-y-3">
           {/* Pestañas */}
           <div className="flex gap-1.5">
             {tabs.map(({ id, label, Icon, color, colorInactivo }) => (
@@ -1495,40 +1458,65 @@ export default function HistorialPage() {
             ))}
           </div>
 
-          {/* Vista lista / calendario */}
+          {/* Vista lista / calendario, y atajo a la caja de imprimir del final */}
           <div className="flex gap-2">
             <button
               onClick={() => elegirVista(false)}
-              className={cn("flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-medium border transition-all",
-                !vistaCalendario ? "bg-gray-700 text-white border-gray-700" : "border-gray-200 text-gray-500 hover:bg-gray-50")}
+              aria-pressed={!vistaCalendario}
+              className={cn("flex-1 min-w-0 flex items-center justify-center gap-1.5 min-h-[44px] rounded-xl text-sm font-medium border transition-all",
+                !vistaCalendario ? "bg-gray-700 text-white border-gray-700" : "border-gray-200 text-gray-600 hover:bg-gray-50")}
             >
-              <List size={15} /> Lista
+              <List size={15} className="max-[399px]:hidden flex-shrink-0" /> Lista
             </button>
             <button
               onClick={() => elegirVista(true)}
-              className={cn("flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-medium border transition-all",
-                vistaCalendario ? "bg-gray-700 text-white border-gray-700" : "border-gray-200 text-gray-500 hover:bg-gray-50")}
+              aria-pressed={vistaCalendario}
+              className={cn("flex-1 min-w-0 flex items-center justify-center gap-1.5 min-h-[44px] rounded-xl text-sm font-medium border transition-all",
+                vistaCalendario ? "bg-gray-700 text-white border-gray-700" : "border-gray-200 text-gray-600 hover:bg-gray-50")}
             >
-              <LayoutGrid size={15} /> Calendario
+              <LayoutGrid size={15} className="max-[399px]:hidden flex-shrink-0" /> Calendario
+            </button>
+            <button
+              onClick={irACajaImprimir}
+              className="flex-shrink-0 flex items-center justify-center gap-1 min-h-[44px] px-3 rounded-xl text-sm font-medium border border-sky-200 text-sky-700 hover:bg-sky-50"
+              aria-label="Ir a imprimir y al informe para el médico, al final de la página"
+            >
+              {/* «o médico»: el informe también está en esa caja. En móviles estrechos se acorta para que quepa «Calendario» */}
+              <Printer size={16} className="max-[399px]:hidden flex-shrink-0" /> Imprimir<span className="max-[379px]:hidden"> o médico</span> <span aria-hidden>↓</span>
             </button>
           </div>
 
-          {/* Informe para el médico (todo junto en una hoja) */}
-          <Link
-            href="/informe"
-            className="w-full flex items-center justify-center gap-2 min-h-[48px] rounded-xl bg-sky-600 text-white font-semibold text-sm"
-          >
-            📄 Preparar informe para el médico
-          </Link>
-
-          {/* Botón imprimir */}
-          <button
-            onClick={() => window.print()}
-            className="w-full flex items-center justify-center gap-2 py-3 rounded-xl border-2 border-dashed border-sky-200 text-sky-600 hover:bg-sky-50 transition-colors font-medium text-sm"
-          >
-            <Printer size={18} />
-            {vistaCalendario ? "Imprimir calendario (A4 horizontal · 1 mes por hoja)" : "Imprimir / Guardar como PDF"}
-          </button>
+          {/* Navegador de meses: en Lista y en el Diario (el calendario tiene sus propias flechas) */}
+          {!calPantalla && (
+            <div className="flex items-start gap-2">
+              <button
+                onClick={() => moverVentana(-1)}
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl border border-beige-200 text-gray-600 hover:bg-beige-50"
+                aria-label={numMeses === 1 ? "Mes anterior" : `${numMeses} meses anteriores`}
+              >
+                <ChevronLeft size={22} />
+              </button>
+              <div className="flex-1 min-w-0 text-center space-y-1">
+                <p className="font-semibold text-gray-800 leading-tight pt-0.5">{etiquetaVentana(mesIni, mesFin)}</p>
+                <div className="flex items-center justify-center gap-x-3 gap-y-1 flex-wrap">
+                  <SelectorPeriodo etiqueta="Meses" valor={periodoIdx} onCambiar={seleccionarPeriodo} />
+                  {!esMesActual && (
+                    <button onClick={volverAEsteMes} className="text-sm text-sky-700 underline min-h-[44px]">
+                      Volver a este mes
+                    </button>
+                  )}
+                </div>
+              </div>
+              <button
+                onClick={() => moverVentana(1)}
+                disabled={!puedeAvanzar}
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl border border-beige-200 text-gray-600 hover:bg-beige-50 disabled:opacity-30 disabled:cursor-not-allowed"
+                aria-label={numMeses === 1 ? "Mes siguiente" : `${numMeses} meses siguientes`}
+              >
+                <ChevronRight size={22} />
+              </button>
+            </div>
+          )}
         </div>
 
         {errorAccion && <p role="alert" className="text-sm font-medium text-red-600 bg-red-50 border border-red-200 rounded-xl px-3 py-2">{errorAccion}</p>}
@@ -1589,6 +1577,38 @@ export default function HistorialPage() {
             )}
           </div>
         )}
+
+        {/* Imprimir o llevar al médico — al final, para que arriba se vea antes lo importante */}
+        <section id="imprimir" className="no-print scroll-mt-4 bg-sky-50 border border-sky-100 rounded-2xl p-4 space-y-3" aria-labelledby="imprimir-titulo">
+          <h2 id="imprimir-titulo" tabIndex={-1} className="font-semibold text-gray-800 outline-none">Imprimir o llevar al médico</h2>
+          {/* Informe para el médico (todo junto en una hoja) */}
+          <Link
+            href="/informe"
+            className="w-full flex items-center justify-center gap-2 min-h-[48px] rounded-xl bg-sky-600 text-white font-semibold text-sm"
+          >
+            📄 Preparar informe para el médico
+          </Link>
+          {calPantalla ? (
+            // En el calendario se ve un mes; aquí se elige cuántos salen en papel (acabando en el que se ve)
+            <div className="space-y-1">
+              <SelectorPeriodo etiqueta="Cuántos meses imprimir" valor={periodoIdx} onCambiar={seleccionarPeriodo} />
+              <p className="text-sm text-gray-600">
+                Salen: <span className="font-semibold text-gray-800">{etiquetaVentana(mesIni, mesFin)}</span>, un mes por hoja.
+              </p>
+            </div>
+          ) : (
+            <p className="text-sm text-gray-600">
+              Se imprime lo que ves: <span className="font-semibold text-gray-800">{etiquetaVentana(mesIni, mesFin)}</span>.
+            </p>
+          )}
+          <button
+            onClick={() => window.print()}
+            className="w-full flex items-center justify-center gap-2 min-h-[48px] rounded-xl border-2 border-sky-300 bg-white text-sky-700 hover:bg-sky-100 transition-colors font-medium text-sm"
+          >
+            <Printer size={18} />
+            {calPantalla ? "Imprimir calendario (A4 horizontal)" : "Imprimir / Guardar como PDF"}
+          </button>
+        </section>
       </div>
     </>
   );
