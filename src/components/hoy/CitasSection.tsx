@@ -1,6 +1,8 @@
 "use client";
 import { useState } from "react";
-import { Trash2, MapPin, Check, Clock, CalendarPlus } from "lucide-react";
+import { Trash2, MapPin, Check, Clock, CalendarPlus, Pencil } from "lucide-react";
+import { useBorradoDiferido } from "@/hooks/useBorradoDiferido";
+import { AvisoDeshacer } from "@/components/ui/AvisoDeshacer";
 import { useCitas } from "@/hooks/useCitas";
 import { urlGoogleCalendar, descargarIcs } from "@/lib/calendario";
 import type { Cita } from "@/types";
@@ -26,17 +28,22 @@ const COLORES_TIPO: Record<Cita["tipo"], string> = {
 };
 
 export function CitasSection() {
-  const { citas, agregar, marcarRealizada, eliminar } = useCitas();
+  const { citas: todasCitas, agregar, marcarRealizada, editar, eliminar } = useCitas();
+  const borrado = useBorradoDiferido(eliminar);
+  const citas = todasCitas.filter((c) => c.id !== borrado.idOculto);
   const hoy = fechaLocal();
   const [modalAbierto, setModalAbierto] = useState(false);
-  const [form, setForm] = useState<Omit<Cita, "id">>({
-    tipo: "medico",
-    titulo: "",
-    fecha: "",
-    hora: "10:00",
-    lugar: "",
-    notas: "",
-  });
+  const [editandoId, setEditandoId] = useState<string | null>(null);
+  const FORM_VACIO: Omit<Cita, "id"> = { tipo: "medico", titulo: "", fecha: "", hora: "10:00", lugar: "", notas: "" };
+  const [form, setForm] = useState<Omit<Cita, "id">>(FORM_VACIO);
+
+  const abrirNueva = () => { setEditandoId(null); setForm(FORM_VACIO); setFaltan(null); setModalAbierto(true); };
+  const abrirEdicion = (c: Cita) => {
+    setEditandoId(c.id);
+    setForm({ tipo: c.tipo, titulo: c.titulo, fecha: c.fecha, hora: c.hora, lugar: c.lugar ?? "", notas: c.notas ?? "" });
+    setFaltan(null);
+    setModalAbierto(true);
+  };
 
   // Campos obligatorios que faltan al pulsar Guardar (se avisa en vez de no hacer nada)
   const [faltan, setFaltan] = useState<{ titulo: boolean; fecha: boolean } | null>(null);
@@ -47,8 +54,10 @@ export function CitasSection() {
     const sinTitulo = !form.titulo.trim();
     const sinFecha = !form.fecha;
     if (sinTitulo || sinFecha) { setFaltan({ titulo: sinTitulo, fecha: sinFecha }); return; }
-    agregar(form);
-    setForm({ tipo: "medico", titulo: "", fecha: "", hora: "10:00", lugar: "", notas: "" });
+    if (editandoId) editar(editandoId, form);
+    else agregar(form);
+    setForm(FORM_VACIO);
+    setEditandoId(null);
     cerrarModal();
   };
 
@@ -67,7 +76,7 @@ export function CitasSection() {
           <span className="text-xl">🗓️</span>
           <h2 className="text-lg font-semibold text-gray-800">Próximas citas</h2>
         </div>
-        <BotonAnadir color="amber" onClick={() => setModalAbierto(true)} />
+        <BotonAnadir color="amber" onClick={abrirNueva} />
       </div>
 
       {citasHoy.length > 0 && (
@@ -181,14 +190,26 @@ export function CitasSection() {
                   </p>
                 </div>
 
-                {/* Eliminar */}
-                <button
-                  onClick={() => eliminar(cita.id)}
-                  className="min-w-[44px] min-h-[44px] flex items-center justify-center text-gray-300 hover:text-red-400 transition-colors flex-shrink-0"
-                  aria-label="Eliminar cita"
-                >
-                  <Trash2 size={16} />
-                </button>
+                {/* Editar y eliminar */}
+                <div className="flex flex-shrink-0">
+                  <button
+                    onClick={() => abrirEdicion(cita)}
+                    className="min-w-[44px] min-h-[44px] flex items-center justify-center text-gray-300 hover:text-sage-500 transition-colors"
+                    aria-label="Editar cita"
+                  >
+                    <Pencil size={15} />
+                  </button>
+                  <button
+                    onClick={() => borrado.borrar(cita.id, "Cita borrada")}
+                    className="min-w-[44px] min-h-[44px] flex items-center justify-center text-gray-300 hover:text-red-400 transition-colors"
+                    aria-label="Eliminar cita"
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                </div>
+                {cita.notas && (
+                  <p className="basis-full text-xs text-gray-500 italic pl-[5.5rem] -mt-2">{cita.notas}</p>
+                )}
 
                 {/* Pasar al calendario (solo citas que aún no han pasado): fila propia, botones grandes y separados */}
                 {!cita.realizada && cita.fecha >= hoy && (
@@ -221,7 +242,9 @@ export function CitasSection() {
         </div>
       )}
 
-      <Modal abierto={modalAbierto} onCerrar={cerrarModal} titulo="Añadir cita">
+      <AvisoDeshacer texto={borrado.aviso} onDeshacer={borrado.deshacer} />
+
+      <Modal abierto={modalAbierto} onCerrar={cerrarModal} titulo={editandoId ? "Editar cita" : "Añadir cita"}>
         <div className="space-y-4">
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Tipo</label>
@@ -286,6 +309,16 @@ export function CitasSection() {
               value={form.lugar}
               onChange={(e) => setForm((f) => ({ ...f, lugar: e.target.value }))}
               placeholder="Ej: Centro de Salud Norte"
+              className="w-full px-4 py-3 rounded-xl border border-beige-200 focus:outline-none focus:ring-2 focus:ring-sage-300"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Notas (opcional)</label>
+            <input
+              type="text"
+              value={form.notas}
+              onChange={(e) => setForm((f) => ({ ...f, notas: e.target.value }))}
+              placeholder="Ej: Ir en ayunas · Llevar los informes"
               className="w-full px-4 py-3 rounded-xl border border-beige-200 focus:outline-none focus:ring-2 focus:ring-sage-300"
             />
           </div>

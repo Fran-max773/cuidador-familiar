@@ -21,8 +21,9 @@ function agruparPorFecha(lista: Medicion[]): [string, Medicion[]][] {
 }
 
 export default function MedicionesPage() {
-  const { mediciones, cargado, agregar, eliminar, error, sesion } = useMediciones();
+  const { mediciones, cargado, agregar, editar, eliminar, error, sesion } = useMediciones();
   const [modalAbierto, setModalAbierto] = useState(false);
+  const [editando, setEditando] = useState<Medicion | null>(null);
   const [persona, setPersona] = useState<string>(TODAS);
   const [tipo, setTipo] = useState<TipoMedicion | typeof TODAS>(TODAS);
   const [pendienteBorrar, setPendienteBorrar] = useState<string | null>(null);
@@ -48,7 +49,7 @@ export default function MedicionesPage() {
         <p className="text-gray-500 text-base">
           Tensión, azúcar, temperatura… de tu familiar, tuyas o de quien quieras.
         </p>
-        <Button tamaño="md" className="flex-shrink-0" onClick={() => setModalAbierto(true)}>
+        <Button tamaño="md" className="flex-shrink-0" onClick={() => { setEditando(null); setModalAbierto(true); }}>
           <Plus size={18} /> Añadir
         </Button>
       </div>
@@ -121,6 +122,7 @@ export default function MedicionesPage() {
                         medicion={m}
                         mostrarFecha={false}
                         onEliminar={(id) => setPendienteBorrar(pendienteBorrar === id ? null : id)}
+                        onEditar={(med) => { setEditando(med); setModalAbierto(true); }}
                       />
                       {pendienteBorrar === m.id && (
                         <div className="flex items-center justify-end gap-2 mt-1.5">
@@ -150,8 +152,9 @@ export default function MedicionesPage() {
 
       <ModalMedicion
         abierto={modalAbierto}
-        onCerrar={() => setModalAbierto(false)}
-        onGuardar={agregar}
+        onCerrar={() => { setModalAbierto(false); setEditando(null); }}
+        onGuardar={editando ? (datos) => editar(editando.id, datos) : agregar}
+        medicionInicial={editando}
         sesion={sesion}
         personasPrevias={personas}
         tipoInicial={tipoActivo === TODAS ? "tension" : tipoActivo}

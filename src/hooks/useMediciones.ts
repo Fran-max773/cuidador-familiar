@@ -123,5 +123,24 @@ export function useMediciones() {
     await supabase.from("mediciones").delete().eq("id", id).eq("grupo_id", sesion.grupoId);
   };
 
-  return { mediciones, cargado, agregar, eliminar, error, sesion };
+  // Corregir una medición (errata en el valor, otra hora…). Sigue donde estaba: compartida o solo en el dispositivo.
+  const editar = async (
+    id: string,
+    datos: Omit<Medicion, "id" | "registradaPor" | "privada">,
+  ): Promise<boolean> => {
+    if (!sesion || local.some((m) => m.id === id)) {
+      setLocal((prev) => prev.map((m) => m.id === id ? { ...m, ...datos } : m));
+      return true;
+    }
+    const antes = remoto;
+    setRemoto((p) => p.map((m) => m.id === id ? { ...m, ...datos } : m));
+    const { error: e } = await supabase.from("mediciones").update({
+      tipo: datos.tipo, valor: datos.valor, valor2: datos.valor2 ?? null,
+      persona: datos.persona, fecha: datos.fecha, hora: datos.hora, notas: datos.notas ?? "",
+    }).eq("id", id).eq("grupo_id", sesion.grupoId);
+    if (e) { console.error("Error al editar medición:", e); setRemoto(antes); return false; }
+    return true;
+  };
+
+  return { mediciones, cargado, agregar, editar, eliminar, error, sesion };
 }

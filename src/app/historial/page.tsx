@@ -254,6 +254,9 @@ function TarjetaMedicamento({ resumen, abiertoInicial, onToggleToma }: {
           </p>
           <p className="text-xs text-gray-500">
             Horario: {med.horas.join(", ")} · {tomadas}/{esperadas} tomas
+            {" · "}{med.fechaFin < hoyLocal()
+              ? `del ${diaCorto(med.fechaInicio)} al ${diaCorto(med.fechaFin)}`
+              : `desde el ${diaCorto(med.fechaInicio)}`}
           </p>
         </div>
         <span className={cn("text-sm font-bold px-3 py-1 rounded-full flex-shrink-0", colorPct(pct))}>

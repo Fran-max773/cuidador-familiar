@@ -7,6 +7,8 @@ import { getSesion } from "@/hooks/useGrupo";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
+import { useBorradoDiferido } from "@/hooks/useBorradoDiferido";
+import { AvisoDeshacer } from "@/components/ui/AvisoDeshacer";
 
 const MAX_PENDIENTES_VISIBLES = 5;
 
@@ -77,8 +79,10 @@ export function TareasSection() {
     setEditandoId(null);
   };
 
-  const pendientes = tareas.filter((t) => !t.completada);
-  const completadas = tareas.filter((t) => t.completada);
+  const borrado = useBorradoDiferido(eliminar);
+  const visibles = tareas.filter((t) => t.id !== borrado.idOculto);
+  const pendientes = visibles.filter((t) => !t.completada);
+  const completadas = visibles.filter((t) => t.completada);
   const misAsignadas = pendientes.filter((t) => miNombre && t.asignadaA === miNombre);
 
   return (
@@ -116,7 +120,7 @@ export function TareasSection() {
         </div>
       )}
 
-      {tareas.length === 0 ? (
+      {visibles.length === 0 ? (
         <Card>
           <p className="text-gray-500 font-medium mb-3">Ejemplos de tareas:</p>
           <ul className="space-y-1.5 text-sm text-gray-400">
@@ -128,7 +132,7 @@ export function TareasSection() {
             <li>💈 Llevar a la peluquería</li>
             <li>📋 Renovar tarjeta sanitaria</li>
           </ul>
-          <p className="text-gray-300 text-xs mt-3 text-center">Pulsa "+ Añadir" para crear tu primera tarea</p>
+          <p className="text-gray-300 text-xs mt-3 text-center">Escríbela arriba y pulsa el botón + para guardarla</p>
         </Card>
       ) : (
         <div className="space-y-2">
@@ -241,7 +245,7 @@ export function TareasSection() {
                     </button>
                   )}
                   <button
-                    onClick={() => eliminar(tarea.id)}
+                    onClick={() => borrado.borrar(tarea.id, "Tarea borrada")}
                     className="min-w-[44px] min-h-[44px] flex items-center justify-center text-gray-300 hover:text-red-400 transition-colors"
                     aria-label="Eliminar"
                   >
@@ -301,6 +305,7 @@ export function TareasSection() {
           )}
         </div>
       )}
+      <AvisoDeshacer texto={borrado.aviso} onDeshacer={borrado.deshacer} />
     </section>
   );
 }

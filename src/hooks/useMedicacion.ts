@@ -159,10 +159,13 @@ export function useMedicacion() {
   };
 
   // ── CRUD ───────────────────────────────────────────────────────────────────
-  const agregar = async (datos: Omit<Medicacion, "id" | "completadasEn">) => {
+  // completadasEn/tomasInfo opcionales: al cambiar de pauta, las tomas ya marcadas hoy pasan a la nueva
+  const agregar = async (datos: Omit<Medicacion, "id" | "completadasEn"> & { completadasEn?: string[] }) => {
+    const completadas = datos.completadasEn ?? [];
+    const info = datos.tomasInfo ?? {};
     if (!sesion) {
       setMedicacionesLocal((prev) => [
-        ...prev, { ...datos, id: crypto.randomUUID(), completadasEn: [] },
+        ...prev, { ...datos, id: crypto.randomUUID(), completadasEn: completadas, tomasInfo: info },
       ]);
       return;
     }
@@ -170,7 +173,8 @@ export function useMedicacion() {
       grupo_id: sesion.grupoId,
       nombre: datos.nombre, horas: datos.horas, dosis: datos.dosis,
       fecha_inicio: datos.fechaInicio, fecha_fin: datos.fechaFin,
-      completadas_en: [],
+      completadas_en: completadas,
+      ...(Object.keys(info).length ? { tomas_info: info } : {}),
     }).select().single();
     if (error) { console.error("Error al añadir medicación:", error); return; }
     setMedicacionesRemoto((prev) => prev.some((m) => m.id === data.id) ? prev : [...prev, fromDb(data)]);

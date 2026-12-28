@@ -5,6 +5,7 @@ import { Header } from "@/components/layout/Header";
 import { BottomNav } from "@/components/layout/BottomNav";
 import { SosButton } from "@/components/layout/SosButton";
 import { AvisoGrupo } from "@/components/layout/AvisoGrupo";
+import { VolverAHoyNuevoDia } from "@/components/layout/VolverAHoyNuevoDia";
 
 const GA_MEASUREMENT_ID = "G-S05X2D6JH8";
 
@@ -32,6 +33,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         </main>
         <SosButton />
         <BottomNav />
+        <VolverAHoyNuevoDia />
 
         {/* Google tag (gtag.js), con Consent Mode: no se activan cookies hasta que el usuario acepta el aviso */}
         <Script id="ga-consent-default" strategy="beforeInteractive">

@@ -9,6 +9,8 @@ import { BotonAnadir } from "@/components/ui/BotonAnadir";
 import { Modal } from "@/components/ui/Modal";
 import { cn, fechaLocal } from "@/lib/utils";
 import { textoToma } from "@/lib/tomas";
+import { useBorradoDiferido } from "@/hooks/useBorradoDiferido";
+import { AvisoDeshacer } from "@/components/ui/AvisoDeshacer";
 
 // ── Duraciones ──────────────────────────────────────────────────────────────
 
@@ -64,6 +66,10 @@ export function MedicacionSection() {
   const [fechaElegida, setFechaElegida] = useState("");
   const ayer = (() => { const d = new Date(); d.setDate(d.getDate() - 1); return fechaLocal(d); })();
   const [editandoId, setEditandoId]     = useState<string | null>(null);
+  const [medOriginal, setMedOriginal]   = useState<Medicacion | null>(null);
+  // Medicamento cuyas opciones de quitar (terminar / borrar) están abiertas
+  const [opcionesQuitar, setOpcionesQuitar] = useState<string | null>(null);
+  const borrado = useBorradoDiferido(eliminar);
   const [nombre, setNombre]             = useState("");
   const [horas, setHoras]               = useState<string[]>(["08:00"]);
   const [dosis, setDosis]               = useState("");
@@ -74,6 +80,7 @@ export function MedicacionSection() {
 
   const abrirNuevo = () => {
     setEditandoId(null);
+    setMedOriginal(null);
     setNombre(""); setHoras(["08:00"]); setDosis("");
     setDuracionIdx(2); setFechaFinCustom(""); setAviso("");
     setModalAbierto(true);
@@ -81,6 +88,7 @@ export function MedicacionSection() {
 
   const abrirEdicion = (med: Medicacion) => {
     setEditandoId(med.id);
+    setMedOriginal(med);
     setNombre(med.nombre);
     setHoras([...med.horas]);
     setDosis(med.dosis);
@@ -99,6 +107,18 @@ export function MedicacionSection() {
 
   const aplicarAtajo = (horasAtajo: string[]) => setHoras([...horasAtajo]);
 
+  // ¿Se están cambiando las horas de un medicamento que empezó antes de hoy?
+  const cambiaPauta = !!medOriginal && medOriginal.fechaInicio < hoyStr &&
+    Array.from(new Set(horas)).sort().join(",") !== [...medOriginal.horas].sort().join(",");
+
+  // Terminar: deja de aparecer en Hoy pero conserva su historial.
+  // Si hoy ya se ha marcado alguna toma, termina hoy (para no perderla); si no, ayer.
+  const terminar = (med: Medicacion) => {
+    const tomasHoy = med.completadasEn.some((k) => k.startsWith(`${hoyStr}_`));
+    editar(med.id, { ...med, fechaFin: tomasHoy || med.fechaInicio >= hoyStr ? hoyStr : ayer });
+    setOpcionesQuitar(null);
+  };
+
   // Aviso al pulsar Guardar con datos obligatorios sin rellenar (en vez de no hacer nada)
   const [aviso, setAviso] = useState("");
 
@@ -111,20 +131,33 @@ export function MedicacionSection() {
       duracionIdx === -1
         ? fechaFinCustom || hoyStr
         : sumarDias(hoyStr, DURACIONES[duracionIdx].dias);
-    const datos = {
-      nombre: nombre.trim(), horas: horasOrdenadas,
-      dosis: dosis.trim(), fechaInicio: hoyStr, fechaFin,
-    };
-    if (editandoId) {
-      editar(editandoId, datos);
+    if (editandoId && medOriginal) {
+      // Al editar se conserva la fecha de inicio: si no, el historial anterior desaparecería
+      const datos = {
+        nombre: nombre.trim(), horas: horasOrdenadas, dosis: dosis.trim(),
+        fechaInicio: medOriginal.fechaInicio, fechaFin, tomasInfo: medOriginal.tomasInfo,
+      };
+      if (cambiaPauta) {
+        // Cambian las horas de un medicamento que ya venía de antes: la pauta antigua se cierra ayer
+        // (su historial se queda con sus horas) y la nueva empieza hoy con las tomas ya marcadas hoy.
+        const delDiaDeHoy = medOriginal.completadasEn
+          .filter((k) => k.startsWith(`${hoyStr}_`) && horasOrdenadas.includes(k.split("_")[1]));
+        const infoHoy = Object.fromEntries(
+          Object.entries(medOriginal.tomasInfo ?? {}).filter(([k]) => delDiaDeHoy.includes(k)));
+        editar(medOriginal.id, { ...medOriginal, fechaFin: ayer });
+        agregar({ ...datos, fechaInicio: hoyStr, completadasEn: delDiaDeHoy, tomasInfo: infoHoy });
+      } else {
+        editar(editandoId, datos);
+      }
     } else {
-      agregar(datos);
+      agregar({ nombre: nombre.trim(), horas: horasOrdenadas, dosis: dosis.trim(), fechaInicio: hoyStr, fechaFin });
     }
     setModalAbierto(false);
   };
 
-  const pendientes  = medicaciones.filter((m) => !todasTomadas(m));
-  const completadas = medicaciones.filter((m) =>  todasTomadas(m));
+  const visibles    = medicaciones.filter((m) => m.id !== borrado.idOculto);
+  const pendientes  = visibles.filter((m) => !todasTomadas(m));
+  const completadas = visibles.filter((m) =>  todasTomadas(m));
 
   return (
     <section>
@@ -179,14 +212,37 @@ export function MedicacionSection() {
                       <Pencil size={15} />
                     </button>
                     <button
-                      onClick={() => eliminar(med.id)}
+                      onClick={() => setOpcionesQuitar(opcionesQuitar === med.id ? null : med.id)}
                       className="min-w-[44px] min-h-[44px] flex items-center justify-center text-gray-300 hover:text-red-400 transition-colors"
-                      aria-label="Eliminar medicamento"
+                      aria-label="Terminar o borrar este medicamento"
                     >
                       <Trash2 size={16} />
                     </button>
                   </div>
                 </div>
+
+                {/* Quitar: terminar el tratamiento (se guarda el historial) o borrarlo del todo */}
+                {opcionesQuitar === med.id && (
+                  <div className="mb-3 rounded-xl border border-beige-200 bg-beige-50 p-3 space-y-2">
+                    {med.fechaInicio < hoyStr && (
+                      <>
+                        <Button className="w-full" onClick={() => terminar(med)}>
+                          Terminar el tratamiento
+                        </Button>
+                        <p className="text-xs text-gray-500 text-center">
+                          Deja de salir aquí, pero su historial de tomas se guarda.
+                        </p>
+                      </>
+                    )}
+                    <Button variante="peligro" className="w-full"
+                      onClick={() => { setOpcionesQuitar(null); borrado.borrar(med.id, `${med.nombre} borrado`); }}>
+                      Borrar del todo{med.fechaInicio < hoyStr ? " (también su historial)" : ""}
+                    </Button>
+                    <Button variante="secundario" className="w-full" onClick={() => setOpcionesQuitar(null)}>
+                      Cancelar
+                    </Button>
+                  </div>
+                )}
 
                 {/* Una fila por hora */}
                 <div className="space-y-2">
@@ -359,6 +415,8 @@ export function MedicacionSection() {
         </div>
       )}
 
+      <AvisoDeshacer texto={borrado.aviso} onDeshacer={borrado.deshacer} />
+
       {/* ── Modal ── */}
       <Modal
         abierto={modalAbierto}
@@ -455,6 +513,11 @@ export function MedicacionSection() {
             <label className="block text-sm font-medium text-gray-700 mb-2">
               ¿Durante cuánto tiempo?
             </label>
+            {medOriginal && (
+              <p className="text-xs text-gray-500 -mt-1 mb-2">
+                Ahora termina el {medOriginal.fechaFin.split("-").reverse().join("/")}. Si eliges una duración, cuenta desde hoy.
+              </p>
+            )}
             <div className="grid grid-cols-4 gap-2">
               {DURACIONES.map((d, i) => (
                 <button
@@ -494,6 +557,13 @@ export function MedicacionSection() {
               )}
             </div>
           </div>
+
+          {cambiaPauta && (
+            <p className="text-sm text-sky-800 bg-sky-50 border border-sky-200 rounded-xl px-3 py-2">
+              Has cambiado las horas: la pauta nueva empieza hoy. Los días anteriores se guardan en el historial
+              con las horas de antes.
+            </p>
+          )}
 
           {aviso && (
             <p role="alert" className="text-sm font-medium text-red-600 bg-red-50 border border-red-200 rounded-xl py-2 pl-3 pr-16">

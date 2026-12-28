@@ -1,5 +1,5 @@
 "use client";
-import { Trash2 } from "lucide-react";
+import { Trash2, Pencil } from "lucide-react";
 import type { Medicion } from "@/types";
 import { TIPOS_MEDICION, formatearValor } from "@/lib/mediciones";
 import { formatearFechaCorta } from "@/lib/utils";
@@ -8,9 +8,10 @@ interface Props {
   medicion: Medicion;
   mostrarFecha?: boolean;
   onEliminar?: (id: string) => void;
+  onEditar?: (m: Medicion) => void;
 }
 
-export function FilaMedicion({ medicion: m, mostrarFecha = true, onEliminar }: Props) {
+export function FilaMedicion({ medicion: m, mostrarFecha = true, onEliminar, onEditar }: Props) {
   const cfg = TIPOS_MEDICION[m.tipo];
   return (
     <div className="flex items-center gap-3 bg-white rounded-2xl border border-beige-200 px-4 py-3">
@@ -39,6 +40,15 @@ export function FilaMedicion({ medicion: m, mostrarFecha = true, onEliminar }: P
           </p>
         )}
       </div>
+      {onEditar && (
+        <button
+          onClick={() => onEditar(m)}
+          className="min-w-[44px] min-h-[44px] -mr-3 flex items-center justify-center text-gray-300 hover:text-sage-500 transition-colors flex-shrink-0"
+          aria-label="Corregir medición"
+        >
+          <Pencil size={15} />
+        </button>
+      )}
       {onEliminar && (
         <button
           onClick={() => onEliminar(m.id)}

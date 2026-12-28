@@ -20,9 +20,11 @@ interface Props {
   sesion: SesionGrupo | null;
   personasPrevias: string[];
   tipoInicial?: TipoMedicion;
+  medicionInicial?: Medicion | null; // si viene, el formulario es para corregirla
 }
 
-export function ModalMedicion({ abierto, onCerrar, onGuardar, sesion, personasPrevias, tipoInicial = "tension" }: Props) {
+export function ModalMedicion({ abierto, onCerrar, onGuardar, sesion, personasPrevias, tipoInicial = "tension", medicionInicial = null }: Props) {
+  const editando = !!medicionInicial;
   const miembros = useMiembros();
   const [nombreFamiliar, setNombreFamiliar] = useState("");
 
@@ -60,14 +62,27 @@ export function ModalMedicion({ abierto, onCerrar, onGuardar, sesion, personasPr
   // Al abrir: fecha/hora actuales y formulario limpio; la persona por defecto es el familiar
   useEffect(() => {
     if (!abierto) return;
+    setError("");
+    if (medicionInicial) {
+      const m = medicionInicial;
+      const fmt = (n: number | null | undefined) => n == null ? "" : String(n).replace(".", ",");
+      setTipo(m.tipo);
+      setPersona(m.persona);
+      setOtraPersona(false);
+      setCompartir(!m.privada);
+      setValor(fmt(m.valor)); setValor2(fmt(m.valor2)); setNotas(m.notas ?? "");
+      setFecha(m.fecha); setHora(m.hora);
+      return;
+    }
     setTipo(tipoInicial);
     setPersona("");
     setOtraPersona(false);
     setCompartir(true);
-    setValor(""); setValor2(""); setNotas(""); setError("");
+    setValor(""); setValor2(""); setNotas("");
     setFecha(fechaLocalHoy());
     setHora(horaLocalAhora());
-  }, [abierto, tipoInicial]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [abierto, tipoInicial, medicionInicial?.id]);
 
   const personaElegida = persona || familiar;
   const cfg = TIPOS_MEDICION[tipo];
@@ -106,7 +121,7 @@ export function ModalMedicion({ abierto, onCerrar, onGuardar, sesion, personasPr
   };
 
   return (
-    <Modal abierto={abierto} onCerrar={onCerrar} titulo="Añadir medición">
+    <Modal abierto={abierto} onCerrar={onCerrar} titulo={editando ? "Corregir medición" : "Añadir medición"}>
       <div className="space-y-5">
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-2">¿Qué has medido?</label>
@@ -204,7 +219,7 @@ export function ModalMedicion({ abierto, onCerrar, onGuardar, sesion, personasPr
             placeholder="Ej: estaba nervioso, se tomó la pastilla tarde…" className={CLS_INPUT} />
         </div>
 
-        {sesion && (
+        {sesion && !editando && (
           <button
             type="button"
             role="switch"
