@@ -5,25 +5,48 @@ import { Card } from "@/components/ui/Card";
 import { BotonAnadir } from "@/components/ui/BotonAnadir";
 import { ModalMedicion } from "@/components/mediciones/ModalMedicion";
 import { FilaMedicion } from "@/components/mediciones/FilaMedicion";
+import { CabeceraPlegable, type PropsPlegable } from "@/components/hoy/CabeceraPlegable";
+import { TIPOS_MEDICION, formatearValor } from "@/lib/mediciones";
+import { fechaLocal, formatearFechaCorta } from "@/lib/utils";
 
-export function MedicionesSection() {
+function etiquetaDia(iso: string): string {
+  const hoy = new Date();
+  if (iso === fechaLocal(hoy)) return "hoy";
+  hoy.setDate(hoy.getDate() - 1);
+  if (iso === fechaLocal(hoy)) return "ayer";
+  return formatearFechaCorta(iso);
+}
+
+export function MedicionesSection({ abierta, onAlternar }: PropsPlegable) {
   const { mediciones, agregar, error, sesion } = useMediciones();
   const [modalAbierto, setModalAbierto] = useState(false);
   const personasPrevias = Array.from(new Set(mediciones.map((m) => m.persona))).filter(Boolean);
 
+  // ── Resumen para la tarjeta plegada: la última medición (la lista viene de más reciente a más antigua) ──
+  const ultima = mediciones[0];
+  let resumen = "Aún no hay mediciones. Toca + para apuntar una.";
+  if (ultima) {
+    const cfg = TIPOS_MEDICION[ultima.tipo];
+    // Si se apuntan medidas de varias personas, se dice de quién es
+    const quien = personasPrevias.length > 1 && ultima.persona ? ` (${ultima.persona})` : "";
+    resumen = `Última: ${cfg.corta.toLowerCase()} ${formatearValor(ultima)} ${cfg.unidad}${quien} · ${etiquetaDia(ultima.fecha)} ${ultima.hora}`;
+  }
+
   return (
     <section>
-      <div className="flex items-center justify-between mb-3">
-        <div className="flex items-center gap-2">
-          <span className="text-xl">🩺</span>
-          <h2 className="text-lg font-semibold text-gray-800">Mediciones</h2>
-        </div>
-        <BotonAnadir color="rose" onClick={() => setModalAbierto(true)} />
-      </div>
+      <CabeceraPlegable
+        emoji="🩺"
+        titulo="Mediciones"
+        resumen={resumen}
+        abierta={abierta}
+        onAlternar={onAlternar}
+        accion={<BotonAnadir color="rose" onClick={() => setModalAbierto(true)} etiqueta="Añadir medición" />}
+      />
 
-      {error && <p className="text-sm text-red-600 mb-3">{error}</p>}
+      {/* El error se ve también plegada: si no, nadie se enteraría de que no se ha guardado */}
+      {error && <p role="alert" className="text-sm text-red-600 mt-2 mb-3">{error}</p>}
 
-      {mediciones.length === 0 ? (
+      {abierta && (mediciones.length === 0 ? (
         <Card>
           <p className="text-gray-500 text-center font-medium py-1">
             Apunta la tensión, el azúcar, la temperatura…
@@ -38,7 +61,7 @@ export function MedicionesSection() {
             <FilaMedicion key={m.id} medicion={m} />
           ))}
         </div>
-      )}
+      ))}
 
       <ModalMedicion
         abierto={modalAbierto}

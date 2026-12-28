@@ -12,6 +12,20 @@ import { Button } from "@/components/ui/Button";
 import { BotonAnadir } from "@/components/ui/BotonAnadir";
 import { Modal } from "@/components/ui/Modal";
 import { cn, formatearFechaCorta, diasHasta } from "@/lib/utils";
+import { CabeceraPlegable, useAvisarUrgente, type PropsPlegable, type TonoResumen } from "@/components/hoy/CabeceraPlegable";
+
+const DIAS_SEMANA = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+const MESES_CORTOS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+
+// «mañana», «jueves 31» (esta semana) o «jueves 7 ene» (más adelante o en otro mes)
+function etiquetaProxima(iso: string): string {
+  const dias = diasHasta(iso);
+  if (dias === 1) return "mañana";
+  const [a, m, d] = iso.split("-").map(Number);
+  const fecha = new Date(a, m - 1, d);
+  const mismoMes = fecha.getMonth() === new Date().getMonth();
+  return `${DIAS_SEMANA[fecha.getDay()]} ${d}${dias <= 6 && mismoMes ? "" : ` ${MESES_CORTOS[m - 1]}`}`;
+}
 
 const TIPOS: { valor: Cita["tipo"]; etiqueta: string }[] = [
   { valor: "medico",   etiqueta: "Médico" },
@@ -27,7 +41,7 @@ const COLORES_TIPO: Record<Cita["tipo"], string> = {
   otro:     "bg-gray-100 text-gray-600",
 };
 
-export function CitasSection() {
+export function CitasSection({ abierta, onAlternar, onUrgente }: PropsPlegable) {
   const { citas: todasCitas, agregar, marcarRealizada, editar, eliminar } = useCitas();
   const borrado = useBorradoDiferido(eliminar);
   const citas = todasCitas.filter((c) => c.id !== borrado.idOculto);
@@ -69,16 +83,40 @@ export function CitasSection() {
 
   const citasHoy = citas.filter((c) => c.fecha === hoy && !c.realizada);
 
+  // ── Resumen para la tarjeta plegada ──
+  useAvisarUrgente(citasHoy.length > 0, onUrgente);
+  // La más cercana por fecha y hora (en grupo, al editar o por Realtime la lista puede no venir ordenada)
+  const siguiente = citas
+    .filter((c) => c.fecha > hoy && !c.realizada)
+    .reduce<Cita | undefined>((min, c) => (!min || `${c.fecha}${c.hora}` < `${min.fecha}${min.hora}` ? c : min), undefined);
+  const pasadasSinConfirmar = citas.filter((c) => c.fecha < hoy && !c.realizada).length;
+  const colaPasadas = pasadasSinConfirmar > 0
+    ? ` · ${pasadasSinConfirmar === 1 ? "1 pasada sin confirmar" : `${pasadasSinConfirmar} pasadas sin confirmar`}` : "";
+  let resumen: string;
+  let tono: TonoResumen = "normal";
+  if (citasHoy.length > 0) {
+    const c = [...citasHoy].sort((a, b) => a.hora.localeCompare(b.hora))[0];
+    resumen = `HOY ${c.hora} · ${c.titulo}${citasHoy.length > 1 ? ` (y ${citasHoy.length - 1} más)` : ""}`;
+    tono = "aviso";
+  } else if (siguiente) {
+    resumen = `Próxima: ${etiquetaProxima(siguiente.fecha)}, ${siguiente.hora} · ${siguiente.titulo}${colaPasadas}`;
+  } else {
+    resumen = `Sin citas próximas${colaPasadas}`;
+  }
+
   return (
     <section>
-      <div className="flex items-center justify-between mb-3">
-        <div className="flex items-center gap-2">
-          <span className="text-xl">🗓️</span>
-          <h2 className="text-lg font-semibold text-gray-800">Próximas citas</h2>
-        </div>
-        <BotonAnadir color="amber" onClick={abrirNueva} />
-      </div>
+      <CabeceraPlegable
+        emoji="🗓️"
+        titulo="Citas"
+        resumen={resumen}
+        tono={tono}
+        abierta={abierta}
+        onAlternar={onAlternar}
+        accion={<BotonAnadir color="amber" onClick={abrirNueva} etiqueta="Añadir cita" />}
+      />
 
+      {abierta && (<>
       {citasHoy.length > 0 && (
         <div className="mb-3 bg-amber-50 border border-amber-300 rounded-2xl px-4 py-3 flex items-start gap-3">
           <span className="text-2xl flex-shrink-0">🗓️</span>
@@ -241,6 +279,7 @@ export function CitasSection() {
           )}
         </div>
       )}
+      </>)}
 
       <AvisoDeshacer texto={borrado.aviso} onDeshacer={borrado.deshacer} />
 

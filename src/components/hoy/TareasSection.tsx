@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, Plus, Trash2, Pencil, AlertTriangle, Clock, ChevronDown, Bell, ArchiveX } from "lucide-react";
 import { useTareas } from "@/hooks/useTareas";
 import { useMiembros } from "@/hooks/useMiembros";
@@ -9,6 +9,8 @@ import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
 import { useBorradoDiferido } from "@/hooks/useBorradoDiferido";
 import { AvisoDeshacer } from "@/components/ui/AvisoDeshacer";
+import { BotonAnadir } from "@/components/ui/BotonAnadir";
+import { CabeceraPlegable, type PropsPlegable, type TonoResumen } from "@/components/hoy/CabeceraPlegable";
 
 const MAX_PENDIENTES_VISIBLES = 5;
 
@@ -55,7 +57,7 @@ function SelectorAsignacion({
   );
 }
 
-export function TareasSection() {
+export function TareasSection({ abierta, onAlternar }: PropsPlegable) {
   const { tareas, pendientesAnteriores, agregar, toggleCompletar, descartar, editar, eliminar, togglePrioridad, archivar } = useTareas();
   const miembros = useMiembros();
   const miNombre = getSesion()?.miNombre ?? "";
@@ -85,13 +87,44 @@ export function TareasSection() {
   const completadas = visibles.filter((t) => t.completada);
   const misAsignadas = pendientes.filter((t) => miNombre && t.asignadaA === miNombre);
 
+  // «Añadir» con la tarjeta plegada: la despliega y deja el cursor en el campo de la tarea nueva
+  const campoNueva = useRef<HTMLInputElement>(null);
+  const [enfocarNueva, setEnfocarNueva] = useState(false);
+  useEffect(() => {
+    if (abierta && enfocarNueva) { campoNueva.current?.focus({ preventScroll: true }); setEnfocarNueva(false); }
+  }, [abierta, enfocarNueva]);
+  const pulsarAnadir = () => { if (!abierta) onAlternar(); setEnfocarNueva(true); };
+
+  // ── Resumen para la tarjeta plegada ──
+  const anteriores = pendientesAnteriores.filter((t) => t.id !== borrado.idOculto).length;
+  // «1 para hoy y 1 de días anteriores»: que quede claro que son 2 tareas distintas
+  const deAntes = anteriores > 0 ? ` · ${anteriores} sin hacer de días anteriores` : "";
+  let resumen: string;
+  let tono: TonoResumen = "normal";
+  if (pendientes.length > 0) {
+    const tuyas = misAsignadas.length > 0 ? ` (${misAsignadas.length === 1 ? "1 tuya" : `${misAsignadas.length} tuyas`})` : "";
+    const yAntes = anteriores > 0 ? ` y ${anteriores} de días anteriores` : "";
+    resumen = `${pendientes.length} para hoy${tuyas}${yAntes}`;
+  } else if (visibles.length > 0) {
+    resumen = `✓ Todo hecho hoy${deAntes}`;
+    tono = anteriores > 0 ? "normal" : "hecho";
+  } else {
+    resumen = `Sin tareas para hoy${deAntes}`;
+  }
+
   return (
     <section>
-      <div className="flex items-center gap-2 mb-3">
-        <span className="text-xl">✅</span>
-        <h2 className="text-lg font-semibold text-gray-800">Tareas pendientes</h2>
-      </div>
+      <CabeceraPlegable
+        emoji="✅"
+        titulo="Tareas"
+        resumen={resumen}
+        tono={tono}
+        abierta={abierta}
+        onAlternar={onAlternar}
+        accion={!abierta ? <BotonAnadir color="sage" onClick={pulsarAnadir} etiqueta="Añadir tarea" /> : undefined}
+      />
 
+      {abierta && (<>
       {misAsignadas.length > 0 && (
         <div className="flex items-center gap-2 rounded-xl px-4 py-2.5 mb-3 bg-amber-50 border border-amber-200 text-amber-700 text-sm font-medium">
           <Bell size={16} className="flex-shrink-0" />
@@ -101,6 +134,7 @@ export function TareasSection() {
 
       <div className="flex gap-2 mb-3">
         <input
+          ref={campoNueva}
           type="text"
           value={nuevaTarea}
           onChange={(e) => setNuevaTarea(e.target.value)}
@@ -305,6 +339,7 @@ export function TareasSection() {
           )}
         </div>
       )}
+      </>)}
       <AvisoDeshacer texto={borrado.aviso} onDeshacer={borrado.deshacer} />
     </section>
   );

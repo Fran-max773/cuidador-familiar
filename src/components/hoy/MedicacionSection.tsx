@@ -11,6 +11,8 @@ import { cn, fechaLocal } from "@/lib/utils";
 import { textoToma } from "@/lib/tomas";
 import { useBorradoDiferido } from "@/hooks/useBorradoDiferido";
 import { AvisoDeshacer } from "@/components/ui/AvisoDeshacer";
+import { CabeceraPlegable, useAvisarUrgente, type PropsPlegable, type TonoResumen } from "@/components/hoy/CabeceraPlegable";
+import { useHoraActual, aMinutos } from "@/hooks/useHoraActual";
 
 // ── Duraciones ──────────────────────────────────────────────────────────────
 
@@ -57,7 +59,9 @@ function diasAnteriores(n: number) {
   });
 }
 
-export function MedicacionSection() {
+const MARGEN_MIN = 30;
+
+export function MedicacionSection({ abierta, onAlternar, onUrgente }: PropsPlegable) {
   const { medicaciones, medicacionesRecientes, tomadaHoy, todasTomadas, tomadaEn,
           agregar, editar, toggleToma, toggleTomaDia, eliminar } = useMedicacion();
 
@@ -187,17 +191,52 @@ export function MedicacionSection() {
   const pendientes  = visibles.filter((m) => !todasTomadas(m));
   const completadas = visibles.filter((m) =>  todasTomadas(m));
 
+  // ── Resumen para la tarjeta plegada ──
+  const ahora = useHoraActual();
+  const tomas = visibles.flatMap((m) => m.horas.map((hora) => ({ med: m, hora, hecha: tomadaHoy(m, hora) })));
+  const hechas = tomas.filter((t) => t.hecha).length;
+  const porHacer = tomas.filter((t) => !t.hecha).sort((a, b) => a.hora.localeCompare(b.hora));
+  // «Sin marcar» = han pasado más de 30 minutos desde su hora (margen para no avisar en el minuto exacto)
+  const sinMarcar = ahora ? porHacer.filter((t) => aMinutos(t.hora) + MARGEN_MIN < aMinutos(ahora)) : [];
+  const proxima = porHacer.find((t) => !sinMarcar.includes(t));
+  // Un medicamento que empieza hoy (o una pauta cambiada hoy) puede tener horas de antes de apuntarlo:
+  // se ven en rojo para marcarlas, pero no abren la tarjeta sola
+  useAvisarUrgente(sinMarcar.some((t) => t.med.fechaInicio < hoyStr), onUrgente);
+
+  let resumen: string;
+  let tono: TonoResumen = "normal";
+  if (tomas.length === 0) {
+    resumen = "Sin medicación para hoy. Toca + para apuntarla.";
+  } else if (sinMarcar.length > 0) {
+    // Con una sola se dice cuál («Omeprazol de las 10:10»); con varias, cuántas y a qué horas
+    const horasSin = Array.from(new Set(sinMarcar.map((t) => t.hora))).slice(0, 2).join(" y ");
+    const cuales = sinMarcar.length === 1
+      ? `${sinMarcar[0].med.nombre} de las ${sinMarcar[0].hora} sin marcar`
+      : `${sinMarcar.length} tomas sin marcar (${horasSin}${sinMarcar.length > 2 ? "…" : ""})`;
+    resumen = tomas.length === 1 ? `⚠ ${cuales}` : `⚠ ${cuales} · ${hechas} de ${tomas.length} hechas`;
+    tono = "aviso";
+  } else if (porHacer.length === 0) {
+    resumen = tomas.length === 1 ? "✓ La toma de hoy ya está hecha" : `✓ Todas las tomas de hoy hechas (${hechas} de ${tomas.length})`;
+    tono = "hecho";
+  } else if (tomas.length === 1 && proxima) {
+    resumen = `Hoy: ${proxima.med.nombre} a las ${proxima.hora}`;
+  } else {
+    resumen = `${hechas} de ${tomas.length} tomas hechas${proxima ? ` · próxima ${proxima.hora} ${proxima.med.nombre}` : ""}`;
+  }
+
   return (
     <section>
-      <div className="flex items-center justify-between mb-3">
-        <div className="flex items-center gap-2">
-          <span className="text-xl">💊</span>
-          <h2 className="text-lg font-semibold text-gray-800">Medicación de hoy</h2>
-        </div>
-        <BotonAnadir color="sky" onClick={abrirNuevo} />
-      </div>
+      <CabeceraPlegable
+        emoji="💊"
+        titulo="Medicación"
+        resumen={resumen}
+        tono={tono}
+        abierta={abierta}
+        onAlternar={onAlternar}
+        accion={<BotonAnadir color="sky" onClick={abrirNuevo} etiqueta="Añadir medicamento" />}
+      />
 
-      {medicaciones.length === 0 ? (
+      {abierta && (medicaciones.length === 0 ? (
         <Card>
           <p className="text-gray-500 text-center font-medium py-1">
             Añádela una vez y aparecerá todos los días.
@@ -281,6 +320,8 @@ export function MedicacionSection() {
                 <div className="space-y-2">
                   {med.horas.map((hora) => {
                     const tomada = tomadaHoy(med, hora);
+                    // La misma regla que el aviso del resumen: así se ve dentro qué toma hizo abrir la tarjeta
+                    const atrasada = !tomada && sinMarcar.some((t) => t.med.id === med.id && t.hora === hora);
                     return (
                       <button
                         key={hora}
@@ -289,7 +330,9 @@ export function MedicacionSection() {
                           "w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all text-left",
                           tomada
                             ? "bg-sage-100 text-sage-700"
-                            : "bg-beige-50 hover:bg-beige-100 text-gray-700"
+                            : atrasada
+                              ? "bg-red-50 border border-red-200 hover:bg-red-100 text-gray-800"
+                              : "bg-beige-50 hover:bg-beige-100 text-gray-700"
                         )}
                       >
                         <span
@@ -304,8 +347,8 @@ export function MedicacionSection() {
                         </span>
                         <Clock size={14} className="text-gray-400 flex-shrink-0" />
                         <span className="font-medium text-base">{hora}</span>
-                        <span className={cn("ml-auto text-right leading-tight", tomada ? "text-sage-600" : "text-gray-400")}>
-                          <span className="block text-sm">{tomada ? "Tomado" : "Pendiente"}</span>
+                        <span className={cn("ml-auto text-right leading-tight", tomada ? "text-sage-600" : atrasada ? "text-red-700 font-semibold" : "text-gray-400")}>
+                          <span className="block text-sm">{tomada ? "Tomado" : atrasada ? "⚠ Sin marcar" : "Pendiente"}</span>
                           {tomada && textoToma(med.tomasInfo?.[`${hoyStr}_${hora}`], hoyStr) && (
                             <span className="block text-xs">{textoToma(med.tomasInfo?.[`${hoyStr}_${hora}`], hoyStr)}</span>
                           )}
@@ -446,7 +489,7 @@ export function MedicacionSection() {
             </div>
           )}
         </div>
-      )}
+      ))}
 
       <AvisoDeshacer texto={borrado.aviso} onDeshacer={borrado.deshacer} />
 
