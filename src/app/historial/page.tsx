@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { Printer, Pill, ClipboardList, CalendarDays, Check, X, List, LayoutGrid, ChevronDown, ChevronLeft, ChevronRight, BookOpen } from "lucide-react";
 import { SeccionDiario } from "@/components/diario/SeccionDiario";
 import Link from "next/link";
@@ -361,7 +361,8 @@ function BotonOpcion({ onClick, children, peligro }: { onClick: () => void; chil
   );
 }
 
-function FilaTareaHistorial({ t, acciones }: { t: Tarea; acciones: AccionesTarea }) {
+// grande: en el panel del día del calendario (sin columna de fecha, letra más grande)
+function FilaTareaHistorial({ t, acciones, grande }: { t: Tarea; acciones: AccionesTarea; grande?: boolean }) {
   const [abierto, setAbierto] = useState(false);
   const [modo, setModo] = useState<"editar" | "borrar" | null>(null);
   const [texto, setTexto] = useState(t.texto);
@@ -370,8 +371,8 @@ function FilaTareaHistorial({ t, acciones }: { t: Tarea; acciones: AccionesTarea
 
   return (
     <div>
-      <div className="flex items-center gap-3 text-sm">
-        <span className="w-12 text-gray-400 text-xs flex-shrink-0">{diaCorto(t.fecha)}</span>
+      <div className={cn("flex items-center gap-3", grande ? "text-[17px]" : "text-sm")}>
+        {!grande && <span className="w-12 text-gray-400 text-xs flex-shrink-0">{diaCorto(t.fecha)}</span>}
         <span className={cn(
           "w-5 h-5 rounded-full flex-shrink-0 flex items-center justify-center",
           t.completada ? "bg-sage-500 text-white" : "border-2 border-gray-200"
@@ -393,14 +394,15 @@ function FilaTareaHistorial({ t, acciones }: { t: Tarea; acciones: AccionesTarea
           <button
             onClick={() => { setAbierto((a) => !a); setModo(null); setTexto(t.texto); }}
             aria-expanded={abierto}
-            className="min-h-[44px] px-3 text-sm font-medium text-gray-600 hover:text-sage-600 print:hidden flex-shrink-0"
+            className={cn("min-h-[44px] px-3 text-sm font-medium print:hidden flex-shrink-0",
+              grande ? "rounded-xl border border-gray-400 bg-white text-gray-800" : "text-gray-600 hover:text-sage-600")}
           >
-            Opciones
+            {grande ? "Corregir" : "Opciones"}
           </button>
         )}
       </div>
       {abierto && editable && (
-        <div className="ml-12 mb-2 rounded-xl border border-beige-200 bg-beige-50 p-3 space-y-2 print:hidden">
+        <div className={cn(grande ? "mt-1" : "ml-12", "mb-2 rounded-xl border border-beige-200 bg-beige-50 p-3 space-y-2 print:hidden")}>
           {esAntigua(t.fecha) && <p className="text-xs text-amber-700">{AVISO_ANTIGUA}</p>}
           {modo === null && (
             <div className="grid grid-cols-2 gap-2">
@@ -555,7 +557,7 @@ function CampoTexto({ etiqueta, valor, onCambio, tipo = "text" }: {
   );
 }
 
-function FilaCitaHistorial({ c, hoy, acciones }: { c: Cita; hoy: string; acciones: AccionesCita }) {
+function FilaCitaHistorial({ c, hoy, acciones, grande }: { c: Cita; hoy: string; acciones: AccionesCita; grande?: boolean }) {
   const [abierto, setAbierto] = useState(false);
   const [modo, setModo] = useState<"editar" | "borrar" | null>(null);
   const [form, setForm] = useState({ titulo: c.titulo, fecha: c.fecha, hora: c.hora, lugar: c.lugar ?? "", notas: c.notas ?? "" });
@@ -564,9 +566,9 @@ function FilaCitaHistorial({ c, hoy, acciones }: { c: Cita; hoy: string; accione
   const cerrar = () => { setAbierto(false); setModo(null); };
 
   return (
-    <div className={cn("text-sm", c.realizada && "opacity-70")}>
+    <div className={cn(grande ? "text-[17px]" : "text-sm", c.realizada && "opacity-70")}>
       <div className="flex items-start gap-3">
-        <span className="w-12 text-gray-400 text-xs flex-shrink-0 pt-1">{diaCorto(c.fecha)}</span>
+        {!grande && <span className="w-12 text-gray-400 text-xs flex-shrink-0 pt-1">{diaCorto(c.fecha)}</span>}
         <div className="flex-1">
           <div className="flex items-center gap-2 flex-wrap mb-0.5">
             <span className={cn("text-xs px-2 py-0.5 rounded-full font-medium", TIPOS_COLOR[c.tipo])}>
@@ -583,19 +585,20 @@ function FilaCitaHistorial({ c, hoy, acciones }: { c: Cita; hoy: string; accione
             )}
           </div>
           <p className="font-medium text-gray-800">{c.titulo}</p>
-          <p className="text-gray-500 text-xs">{c.hora}{c.lugar ? ` · ${c.lugar}` : ""}</p>
-          {c.notas && <p className="text-gray-400 text-xs italic mt-0.5">{c.notas}</p>}
+          <p className={cn("text-gray-600", grande ? "text-base" : "text-xs")}>{c.hora}{c.lugar ? ` · ${c.lugar}` : ""}</p>
+          {c.notas && <p className={cn("text-gray-500 italic mt-0.5", grande ? "text-base" : "text-xs")}>{c.notas}</p>}
         </div>
         <button
           onClick={() => { setAbierto((a) => !a); setModo(null); }}
           aria-expanded={abierto}
-          className="min-h-[44px] px-3 text-sm font-medium text-gray-600 hover:text-sage-600 print:hidden flex-shrink-0"
+          className={cn("min-h-[44px] px-3 text-sm font-medium print:hidden flex-shrink-0",
+            grande ? "rounded-xl border border-gray-400 bg-white text-gray-800" : "text-gray-600 hover:text-sage-600")}
         >
-          Opciones
+          {grande ? "Corregir" : "Opciones"}
         </button>
       </div>
       {abierto && (
-        <div className="ml-12 mt-1 rounded-xl border border-beige-200 bg-beige-50 p-3 space-y-2 print:hidden">
+        <div className={cn(!grande && "ml-12", "mt-1 rounded-xl border border-beige-200 bg-beige-50 p-3 space-y-2 print:hidden")}>
           {esAntigua(c.fecha) && <p className="text-xs text-amber-700">{AVISO_ANTIGUA}</p>}
           {modo === null && (
             <div className="grid grid-cols-2 gap-2">
@@ -833,6 +836,307 @@ function CalendarioCitas({ citas, calDesde, calHasta }: { citas: Cita[]; calDesd
   );
 }
 
+// ── Calendario en pantalla (28-dic-2026) ──────────────────────────────────────
+// El de arriba es para imprimir en A4 (texto dentro de cada día). En el móvil esas
+// celdas medían ~50 px con letra de 9 px: ilegible. Aquí, un mes cada vez, cada día
+// con una pastilla «hechas/total» y un color común a todas las pestañas, y al tocar
+// un día, un panel con todo lo de ese día en letra grande.
+type ColorDia = "verde" | "ambar" | "rojo" | "azul" | "gris";
+interface EstadoDia { texto: string; color: ColorDia; detalle: string }
+
+const CLASE_COLOR: Record<ColorDia, string> = {
+  verde: "bg-green-700 text-white",
+  ambar: "bg-amber-300 text-gray-900",
+  rojo:  "bg-red-600 text-white",
+  azul:  "bg-sky-700 text-white",
+  gris:  "bg-gray-200 text-gray-700",
+};
+
+const DIAS_LARGO = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
+
+function fechaLarga(fecha: string): string {
+  const [a, m, d] = fecha.split("-").map(Number);
+  const dia = DIAS_LARGO[new Date(a, m - 1, d).getDay()];
+  return `${dia}, ${d} de ${MESES_NOMBRE[m - 1].toLowerCase()} de ${a}`;
+}
+
+function sumarDias(fecha: string, n: number): string {
+  const [a, m, d] = fecha.split("-").map(Number);
+  const x = new Date(a, m - 1, d + n);
+  return `${x.getFullYear()}-${pad2(x.getMonth() + 1)}-${pad2(x.getDate())}`;
+}
+
+const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
+
+// Regla común: verde = todo hecho; azul = hoy o más adelante, aún por hacer;
+// ámbar = día pasado con una parte; rojo = día pasado sin nada.
+function colorSegun(hechas: number, total: number, fecha: string, hoy: string): ColorDia {
+  if (hechas >= total) return "verde";
+  if (fecha >= hoy) return "azul";
+  return hechas > 0 ? "ambar" : "rojo";
+}
+
+function estadoTareas(lista: Tarea[] | undefined, fecha: string, hoy: string): EstadoDia | null {
+  if (!lista?.length) return null;
+  // Las descartadas (sin hacer) ya no hacen falta: no cuentan en el total
+  const activas = lista.filter((t) => t.completada || !t.descartada);
+  if (!activas.length) return { texto: "–", color: "gris", detalle: plural(lista.length, "tarea descartada", "tareas descartadas") };
+  const hechas = activas.filter((t) => t.completada).length;
+  return {
+    texto: `${hechas}/${activas.length}`,
+    color: colorSegun(hechas, activas.length, fecha, hoy),
+    detalle: `${plural(activas.length, "tarea", "tareas")}, ${plural(hechas, "hecha", "hechas")}`,
+  };
+}
+
+function medsDelDia(meds: Medicacion[], fecha: string): Medicacion[] {
+  return meds.filter((m) => m.fechaInicio <= fecha && fecha <= m.fechaFin && m.horas.length > 0);
+}
+
+function estadoMedicacion(meds: Medicacion[], fecha: string, hoy: string): EstadoDia | null {
+  if (fecha > hoy) return null; // las tomas de mañana aún no se pueden haber dado
+  const activas = medsDelDia(meds, fecha);
+  const esperadas = activas.reduce((s, m) => s + m.horas.length, 0);
+  if (!esperadas) return null;
+  const tomadas = activas.reduce((s, m) => s + m.horas.filter((h) => m.completadasEn.includes(`${fecha}_${h}`)).length, 0);
+  return {
+    texto: `${tomadas}/${esperadas}`,
+    color: colorSegun(tomadas, esperadas, fecha, hoy),
+    detalle: `${plural(esperadas, "toma", "tomas")}, ${plural(tomadas, "marcada", "marcadas")}`,
+  };
+}
+
+function estadoCitas(lista: Cita[] | undefined, fecha: string, hoy: string): EstadoDia | null {
+  if (!lista?.length) return null;
+  const hechas = lista.filter((c) => c.realizada).length;
+  const futura = fecha > hoy;
+  return {
+    // En días que aún no han llegado basta con cuántas hay
+    texto: futura && hechas < lista.length ? String(lista.length) : `${hechas}/${lista.length}`,
+    color: colorSegun(hechas, lista.length, fecha, hoy),
+    detalle: futura ? plural(lista.length, "cita", "citas") : `${plural(lista.length, "cita", "citas")}, ${plural(hechas, "realizada", "realizadas")}`,
+  };
+}
+
+const LEYENDA: Record<"tareas" | "medicacion" | "citas", [ColorDia, string, string][]> = {
+  tareas:     [["verde", "2/2", "Todas hechas"], ["ambar", "1/2", "Solo una parte"], ["rojo", "0/2", "Ninguna apuntada como hecha"], ["azul", "1/2", "Hoy (el día no ha terminado)"], ["gris", "–", "Solo tareas descartadas"]],
+  medicacion: [["verde", "3/3", "Todas las tomas apuntadas"], ["ambar", "1/3", "Solo una parte"], ["rojo", "0/3", "Ninguna toma apuntada"], ["azul", "1/3", "Hoy (el día no ha terminado)"]],
+  citas:      [["verde", "1/1", "Apuntada como realizada"], ["ambar", "1/2", "Solo alguna apuntada"], ["rojo", "0/1", "Sin apuntar si fuiste"], ["azul", "1", "Próxima o de hoy"]],
+};
+
+function CalendarioPantalla({ tab, mes, hoy, estado, seleccionado, onSeleccionar, onMes, onEsteMes, puedeAvanzar }: {
+  tab: "tareas" | "medicacion" | "citas";
+  mes: string; hoy: string;
+  estado: (fecha: string) => EstadoDia | null;
+  seleccionado: string | null;
+  onSeleccionar: (fecha: string) => void;
+  onMes: (sentido: 1 | -1) => void;
+  onEsteMes: () => void;
+  puedeAvanzar: boolean;
+}) {
+  const [a, m] = mes.split("-").map(Number);
+  const diasEnMes = new Date(a, m, 0).getDate();
+  let offset = new Date(a, m - 1, 1).getDay() - 1;
+  if (offset < 0) offset = 6;
+  const celdas: (string | null)[] = Array(offset).fill(null);
+  for (let d = 1; d <= diasEnMes; d++) celdas.push(`${mes}-${pad2(d)}`);
+  while (celdas.length % 7 !== 0) celdas.push(null);
+  const nombreMes = `${MESES_NOMBRE[m - 1]} ${a}`;
+
+  return (
+    <div className="bg-white rounded-2xl border border-beige-200 overflow-hidden">
+      {/* Mes con flechas */}
+      <div className="flex items-center gap-2 px-2 py-2 border-b border-beige-200">
+        <button onClick={() => onMes(-1)} aria-label="Mes anterior"
+          className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl border border-beige-200 text-gray-700 hover:bg-beige-50">
+          <ChevronLeft size={22} />
+        </button>
+        <div className="flex-1 text-center">
+          <h2 className="text-lg font-bold text-gray-800">{nombreMes}</h2>
+          {mes !== hoy.slice(0, 7) && (
+            <button onClick={onEsteMes} className="min-h-[32px] text-sm font-medium text-sky-700 underline">Volver a este mes</button>
+          )}
+        </div>
+        <button onClick={() => onMes(1)} disabled={!puedeAvanzar} aria-label="Mes siguiente"
+          className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl border border-beige-200 text-gray-700 hover:bg-beige-50 disabled:opacity-30 disabled:cursor-not-allowed">
+          <ChevronRight size={22} />
+        </button>
+      </div>
+      {/* Días de la semana */}
+      <div className="grid grid-cols-7 bg-gray-50 border-b border-beige-200" aria-hidden="true">
+        {DIAS_SEMANA.map((d) => (
+          <div key={d} className="text-center py-1.5 text-sm font-semibold text-gray-600">{d}</div>
+        ))}
+      </div>
+      {/* Días */}
+      <div className="grid grid-cols-7 gap-px bg-beige-200">
+        {celdas.map((fecha, i) => {
+          if (!fecha) return <div key={i} className="bg-gray-50 min-h-[60px]" />;
+          const e = estado(fecha);
+          const esHoy = fecha === hoy;
+          const elegido = fecha === seleccionado;
+          const dia = parseInt(fecha.slice(8));
+          return (
+            <button
+              key={fecha}
+              onClick={() => onSeleccionar(fecha)}
+              aria-pressed={elegido}
+              aria-label={`${fechaLarga(fecha)}${esHoy ? " (hoy)" : ""}: ${e ? e.detalle : "nada apuntado"}`}
+              className={cn(
+                "relative min-h-[60px] flex flex-col items-center justify-start gap-1 pt-1 pb-1.5",
+                elegido ? "bg-sky-50" : "bg-white hover:bg-beige-50",
+              )}
+            >
+              {/* Hoy con borde; el día elegido con un borde más grueso */}
+              {(esHoy || elegido) && (
+                <span aria-hidden="true" className={cn("absolute inset-0 pointer-events-none",
+                  elegido ? "border-[3px] border-gray-800" : "border-2 border-sky-600")} />
+              )}
+              <span className={cn("text-sm leading-none", esHoy ? "font-bold text-sky-700" : "text-gray-600")}>{dia}</span>
+              {e && (
+                <span className={cn("text-[13px] font-bold leading-none px-1.5 py-1 rounded-md", CLASE_COLOR[e.color])}>
+                  {e.texto}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+      {/* Leyenda en palabras */}
+      <div className="px-3 py-3 border-t border-beige-200 space-y-1.5">
+        <p className="text-sm text-gray-700 font-medium">Toca un día para ver qué hubo.</p>
+        <ul className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-x-3 gap-y-1.5">
+          {LEYENDA[tab].map(([color, ejemplo, texto]) => (
+            <li key={color} className="flex items-center gap-2 text-sm text-gray-700">
+              <span className={cn("text-[13px] font-bold leading-none px-1.5 py-1 rounded-md flex-shrink-0", CLASE_COLOR[color])}>{ejemplo}</span>
+              {texto}
+            </li>
+          ))}
+        </ul>
+        <p className="text-sm text-gray-600">Borde azul: hoy. Marco negro: el día que estás viendo.</p>
+      </div>
+    </div>
+  );
+}
+
+// Tomas de un medicamento en un día, en grande, con confirmación (como en la Lista)
+function TomasDelDia({ med, fecha, onToggleToma }: { med: Medicacion; fecha: string; onToggleToma: ToggleToma }) {
+  const [pendiente, setPendiente] = useState<string | null>(null);
+  const tomaSet = new Set(med.completadasEn);
+  return (
+    <div className="space-y-2">
+      <p className="text-[17px] font-semibold text-gray-800">{med.nombre}{med.dosis ? ` — ${med.dosis}` : ""}</p>
+      <div className="flex gap-2 flex-wrap">
+        {med.horas.map((hora) => {
+          const clave = `${fecha}_${hora}`;
+          const tomada = tomaSet.has(clave);
+          const detalle = tomada ? textoToma(med.tomasInfo?.[clave], fecha) : "";
+          return (
+            <button
+              key={hora}
+              onClick={() => setPendiente(pendiente === clave ? null : clave)}
+              aria-label={`${tomada ? "Desmarcar" : "Marcar como tomada"} la toma de las ${hora}`}
+              className={cn(
+                "min-h-[48px] px-3 rounded-xl text-base font-medium flex items-center gap-1.5 border",
+                tomada ? "bg-sage-50 border-sage-300 text-sage-800" : "bg-red-50 border-red-200 text-red-700",
+                pendiente === clave && "ring-2 ring-gray-800",
+              )}
+            >
+              {tomada ? <Check size={18} /> : <X size={18} />}
+              {hora} · {tomada ? "Tomada" : "Sin apuntar"}
+              {tomada && detalle && <span className="text-sm font-normal">(apuntada: {detalle})</span>}
+            </button>
+          );
+        })}
+      </div>
+      {pendiente && (
+        <ConfirmacionInline
+          texto={(tomaSet.has(pendiente)
+            ? `¿Quitar la toma de las ${pendiente.split("_")[1]}? (si al final no se la diste)`
+            : `¿Le diste la toma de las ${pendiente.split("_")[1]}?`)
+            + (esAntigua(fecha) ? ` ${AVISO_ANTIGUA}` : "")}
+          onNo={() => setPendiente(null)}
+          onSi={() => { onToggleToma(med.id, pendiente, !tomaSet.has(pendiente)); setPendiente(null); }}
+        />
+      )}
+    </div>
+  );
+}
+
+function PanelDia({ fecha, hoy, tab, tareasDia, citasDia, meds, accionesTarea, accionesCita, onToggleToma, onDia, onCerrar, puedeSiguiente }: {
+  fecha: string; hoy: string; tab: "tareas" | "medicacion" | "citas";
+  tareasDia: Tarea[]; citasDia: Cita[]; meds: Medicacion[];
+  accionesTarea: AccionesTarea; accionesCita: AccionesCita; onToggleToma: ToggleToma;
+  onDia: (sentido: 1 | -1) => void; onCerrar: () => void; puedeSiguiente: boolean;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  // Al abrir o cambiar de día, que el panel quede a la vista (la barra de abajo tapa ~10 rem)
+  useEffect(() => { ref.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, [fecha]);
+  const futura = fecha > hoy;
+  const medsDia = medsDelDia(meds, fecha);
+
+  return (
+    <div ref={ref} className="scroll-mb-40 bg-white rounded-2xl border-2 border-gray-800 p-4 space-y-4" data-panel-dia>
+      <div className="flex items-center gap-2">
+        <button onClick={() => onDia(-1)} aria-label="Día anterior"
+          className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl border border-beige-200 text-gray-700 hover:bg-beige-50 flex-shrink-0">
+          <ChevronLeft size={22} />
+        </button>
+        <div className="flex-1 text-center">
+          <h3 className="text-lg font-bold text-gray-800 leading-tight" aria-live="polite">{fechaLarga(fecha)}</h3>
+          {fecha === hoy && <p className="text-sm font-semibold text-sky-700">Hoy</p>}
+        </div>
+        <button onClick={() => onDia(1)} disabled={!puedeSiguiente} aria-label="Día siguiente"
+          className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl border border-beige-200 text-gray-700 hover:bg-beige-50 disabled:opacity-30 disabled:cursor-not-allowed flex-shrink-0">
+          <ChevronRight size={22} />
+        </button>
+      </div>
+
+      {tab === "tareas" && (
+        futura ? (
+          <p className="text-[17px] text-gray-600">Las tareas de días que aún no han llegado están en Hoy, en «Próximos días».</p>
+        ) : tareasDia.length ? (
+          <div className="space-y-2">
+            <p className="text-base text-gray-700">Para marcar una como hecha, cambiarla o borrarla, toca «Corregir».</p>
+            {tareasDia.map((t) => <FilaTareaHistorial key={t.id} t={t} acciones={accionesTarea} grande />)}
+          </div>
+        ) : (
+          <p className="text-[17px] text-gray-600">No hay tareas apuntadas este día.</p>
+        )
+      )}
+
+      {tab === "medicacion" && (
+        futura ? (
+          <p className="text-[17px] text-gray-600">Este día aún no ha llegado: sus tomas se marcan en Hoy.</p>
+        ) : medsDia.length ? (
+          <div className="space-y-4">
+            <p className="text-base text-gray-700">¿Olvidaste apuntar una toma? Tócala y te preguntará si la diste.</p>
+            {medsDia.map((m) => <TomasDelDia key={m.id} med={m} fecha={fecha} onToggleToma={onToggleToma} />)}
+          </div>
+        ) : (
+          <p className="text-[17px] text-gray-600">No había medicación este día.</p>
+        )
+      )}
+
+      {tab === "citas" && (
+        citasDia.length ? (
+          <div className="space-y-3">
+            <p className="text-base text-gray-700">Para apuntar que fuiste, cambiarla o borrarla, toca «Corregir».</p>
+            {citasDia.map((c) => <FilaCitaHistorial key={c.id} c={c} hoy={hoy} acciones={accionesCita} grande />)}
+          </div>
+        ) : (
+          <p className="text-[17px] text-gray-600">No hay citas este día.</p>
+        )
+      )}
+
+      <button onClick={onCerrar}
+        className="w-full min-h-[48px] rounded-xl border border-beige-200 bg-beige-50 text-gray-700 font-medium">
+        Volver al mes
+      </button>
+    </div>
+  );
+}
+
 // ── Página principal ──────────────────────────────────────────────────────────
 export default function HistorialPage() {
   const [tab, setTab] = useState<Tab>("tareas");
@@ -846,9 +1150,23 @@ export default function HistorialPage() {
   const [citas, setCitas]               = useState<Cita[]>([]);
   const [meds, setMeds]                 = useState<Medicacion[]>([]);
   const [cargando, setCargando]         = useState(true);
+  // Tras la primera carga, al cambiar de mes se deja lo de antes a la vista (sin «Cargando...»), para que no salte la página
+  const [yaCargado, setYaCargado]       = useState(false);
   const [sesion]                        = useState(getSesion);
   const [vistaCalendario, setVistaCalendario] = useState(false);
   const [errorAccion, setErrorAccion] = useState("");
+  // Calendario en pantalla: un mes cada vez (empieza en el actual) y el día abierto
+  const [mesCal, setMesCal] = useState(mesActual);
+  const [diaSel, setDiaSel] = useState<string | null>(null);
+
+  // Recordar si la persona prefiere Lista o Calendario (se lee tras montar: evita aviso de hidratación)
+  useEffect(() => {
+    if (localStorage.getItem("cf_historial_vista") === "calendario") setVistaCalendario(true);
+  }, []);
+  const elegirVista = (calendario: boolean) => {
+    setVistaCalendario(calendario);
+    try { localStorage.setItem("cf_historial_vista", calendario ? "calendario" : "lista"); } catch { /* sin espacio o bloqueado: solo no se recuerda */ }
+  };
 
   // Ventana de meses naturales que termina en mesFin (por defecto, el mes actual).
   // La comparten la vista Lista y la vista Calendario.
@@ -864,13 +1182,51 @@ export default function HistorialPage() {
   const seleccionarPeriodo = (i: number) => {
     setPeriodo(i);
     setMesFin(mesActual());
+    setMesCal(mesActual());
+    setDiaSel(null);
   };
-  const moverVentana = (sentido: 1 | -1) => setMesFin((m) => sumarMeses(m, sentido * numMeses));
+  const moverVentana = (sentido: 1 | -1) => {
+    const nuevoFin = sumarMeses(mesFin, sentido * numMeses);
+    setMesFin(nuevoFin);
+    setMesCal(nuevoFin);
+    setDiaSel(null);
+  };
+  const volverAEsteMes = () => {
+    setMesFin(mesActual());
+    setMesCal(mesActual());
+    setDiaSel(null);
+  };
+
+  // Cambiar el mes del calendario de pantalla. Si se sale del período elegido, el período
+  // se mueve con él (así lo que se imprime es lo que se está viendo). false = no se puede.
+  const irAMesCal = (nuevo: string): boolean => {
+    if (nuevo > mesFin) {
+      if (!puedeAvanzar) return false;
+      setMesFin(sumarMeses(mesFin, numMeses));
+    } else if (nuevo < mesIni) {
+      setMesFin(sumarMeses(mesFin, -numMeses));
+    }
+    setMesCal(nuevo);
+    return true;
+  };
+  const moverMesCal = (sentido: 1 | -1) => {
+    if (irAMesCal(sumarMeses(mesCal, sentido))) setDiaSel(null);
+  };
+  const moverDia = (sentido: 1 | -1) => {
+    if (!diaSel) return;
+    const nuevo = sumarDias(diaSel, sentido);
+    if (nuevo.slice(0, 7) !== mesCal && !irAMesCal(nuevo.slice(0, 7))) return;
+    setDiaSel(nuevo);
+  };
+  // Último mes al que se puede llegar (citas de hasta 12 meses en adelante)
+  const ultimoMesPosible = sumarMeses(mesActual(), 12);
 
   // Las tareas apuntadas para otro día aún no son historial: solo hasta hoy (salen en Hoy, «Próximos días»)
   const hastaTareas = hasta < hoyLocal() ? hasta : hoyLocal();
 
   useEffect(() => {
+    // Si se cambia de período deprisa, una respuesta antigua no debe pisar a la nueva
+    let vigente = true;
     setCargando(true);
 
     if (!sesion) {
@@ -881,6 +1237,7 @@ export default function HistorialPage() {
       setCitas(c.filter(x => x.fecha >= desde && x.fecha <= hasta));
       setMeds(m);
       setCargando(false);
+      setYaCargado(true);
     } else {
       (async () => {
         const gid = sesion.grupoId;
@@ -891,12 +1248,15 @@ export default function HistorialPage() {
             .gte("fecha", desde).lte("fecha", hasta),
           supabase.from("medicaciones").select("*").eq("grupo_id", gid),
         ]);
+        if (!vigente) return;
         setTareas((t ?? []).map(fromDbTarea));
         setCitas((c ?? []).map(fromDbCita));
         setMeds((m ?? []).map(fromDbMed));
         setCargando(false);
+        setYaCargado(true);
       })();
     }
+    return () => { vigente = false; };
   }, [sesion?.grupoId, desde, hasta, hastaTareas]);
 
   // ── Corrección desde el historial ──
@@ -981,6 +1341,25 @@ export default function HistorialPage() {
     await guardarInfoToma(medId, sesion.grupoId, clave, tomar, sesion.miNombre);
   };
 
+  // ── Datos por día para el calendario de pantalla ──
+  const hoy = hoyLocal();
+  const tareasPorFecha = useMemo(() => {
+    const m: Record<string, Tarea[]> = {};
+    for (const t of tareas) (m[t.fecha] ??= []).push(t);
+    return m;
+  }, [tareas]);
+  const citasPorFecha = useMemo(() => {
+    const m: Record<string, Cita[]> = {};
+    for (const c of [...citas].sort((a, b) => a.hora.localeCompare(b.hora))) (m[c.fecha] ??= []).push(c);
+    return m;
+  }, [citas]);
+  const estadoDelDia = (fecha: string): EstadoDia | null =>
+    tab === "tareas" ? estadoTareas(tareasPorFecha[fecha], fecha, hoy)
+    : tab === "medicacion" ? estadoMedicacion(meds, fecha, hoy)
+    : estadoCitas(citasPorFecha[fecha], fecha, hoy);
+  const accionesTarea: AccionesTarea = { onMarcar: marcarTarea, onDescartar: descartarTarea, onEditarTexto: editarTextoTarea, onBorrar: borrarTarea };
+  const accionesCita: AccionesCita = { onRealizada: marcarCita, onEditar: editarCita, onBorrar: borrarCita };
+
   // El perfil se lee tras montar: leerlo al pintar daba un título distinto en el servidor (aviso de hidratación)
   const [perfil, setPerfil] = useState<{ nombre?: string } | null>(null);
   useEffect(() => {
@@ -1061,8 +1440,14 @@ export default function HistorialPage() {
                 </button>
               ))}
             </div>
+            {/* En el calendario, el mes se cambia con sus propias flechas; aquí solo se dice qué se imprime */}
+            {vistaCalendario && tab !== "diario" && (
+              <p className="text-sm text-gray-600">
+                Al imprimir salen: <span className="font-semibold text-gray-800">{etiquetaVentana(mesIni, mesFin)}</span> (un mes por hoja).
+              </p>
+            )}
             {/* Navegador de meses */}
-            <div className="flex items-center gap-2">
+            <div className={cn("flex items-center gap-2", vistaCalendario && tab !== "diario" && "hidden")}>
               <button
                 onClick={() => moverVentana(-1)}
                 className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl border border-beige-200 text-gray-600 hover:bg-beige-50"
@@ -1074,7 +1459,7 @@ export default function HistorialPage() {
                 <p className="font-semibold text-gray-800">{etiquetaVentana(mesIni, mesFin)}</p>
                 {!esMesActual && (
                   <button
-                    onClick={() => setMesFin(mesActual())}
+                    onClick={volverAEsteMes}
                     className="text-xs text-sky-600 underline min-h-[24px]"
                   >
                     Volver a este mes
@@ -1113,14 +1498,14 @@ export default function HistorialPage() {
           {/* Vista lista / calendario */}
           <div className="flex gap-2">
             <button
-              onClick={() => setVistaCalendario(false)}
+              onClick={() => elegirVista(false)}
               className={cn("flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-medium border transition-all",
                 !vistaCalendario ? "bg-gray-700 text-white border-gray-700" : "border-gray-200 text-gray-500 hover:bg-gray-50")}
             >
               <List size={15} /> Lista
             </button>
             <button
-              onClick={() => setVistaCalendario(true)}
+              onClick={() => elegirVista(true)}
               className={cn("flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-medium border transition-all",
                 vistaCalendario ? "bg-gray-700 text-white border-gray-700" : "border-gray-200 text-gray-500 hover:bg-gray-50")}
             >
@@ -1149,25 +1534,56 @@ export default function HistorialPage() {
         {errorAccion && <p role="alert" className="text-sm font-medium text-red-600 bg-red-50 border border-red-200 rounded-xl px-3 py-2">{errorAccion}</p>}
 
         {/* Contenido */}
-        {cargando ? (
+        {cargando && !yaCargado ? (
           <p className="text-gray-400 text-center py-12">Cargando...</p>
         ) : (
-          <div className="print:pt-2">
+          <div className={cn("print:pt-2 transition-opacity", cargando && "opacity-60")} aria-busy={cargando}>
             {vistaCalendario ? (
               <>
-                {tab === "tareas"     && <CalendarioTareas tareas={tareas} calDesde={mesIni} calHasta={mesFin} />}
-                {tab === "medicacion" && <CalendarioMedicacion meds={meds} calDesde={mesIni} calHasta={mesFin} />}
-                {tab === "citas"      && <CalendarioCitas citas={citas} calDesde={mesIni} calHasta={mesFin} />}
+                {/* Pantalla: un mes, pastillas por día y panel del día al tocarlo */}
+                {tab !== "diario" && (
+                  <div className="space-y-3 print:hidden">
+                    <CalendarioPantalla
+                      tab={tab} mes={mesCal} hoy={hoy}
+                      estado={estadoDelDia}
+                      seleccionado={diaSel}
+                      onSeleccionar={(f) => setDiaSel(diaSel === f ? null : f)}
+                      onMes={moverMesCal}
+                      onEsteMes={volverAEsteMes}
+                      puedeAvanzar={mesCal < ultimoMesPosible}
+                    />
+                    {diaSel && diaSel.startsWith(mesCal) && (
+                      <PanelDia
+                        key={`${diaSel}-${tab}`}
+                        fecha={diaSel} hoy={hoy} tab={tab}
+                        tareasDia={tareasPorFecha[diaSel] ?? []}
+                        citasDia={citasPorFecha[diaSel] ?? []}
+                        meds={meds}
+                        accionesTarea={accionesTarea} accionesCita={accionesCita}
+                        onToggleToma={toggleToma}
+                        onDia={moverDia}
+                        onCerrar={() => setDiaSel(null)}
+                        puedeSiguiente={sumarDias(diaSel, 1).slice(0, 7) <= ultimoMesPosible}
+                      />
+                    )}
+                  </div>
+                )}
+                {/* Impresión: los meses del período en A4 horizontal, como antes */}
+                <div className="hidden print:block">
+                  {tab === "tareas"     && <CalendarioTareas tareas={tareas} calDesde={mesIni} calHasta={mesFin} />}
+                  {tab === "medicacion" && <CalendarioMedicacion meds={meds} calDesde={mesIni} calHasta={mesFin} />}
+                  {tab === "citas"      && <CalendarioCitas citas={citas} calDesde={mesIni} calHasta={mesFin} />}
+                </div>
                 {tab === "diario"     && <SeccionDiario desde={desde} hasta={hasta} />}
               </>
             ) : (
               <>
                 {tab === "tareas"     && <SeccionTareas tareas={tareas} claveRango={`${desde}-${hasta}`}
-                  acciones={{ onMarcar: marcarTarea, onDescartar: descartarTarea, onEditarTexto: editarTextoTarea, onBorrar: borrarTarea }}
+                  acciones={accionesTarea}
                   onDescartarAntes={descartarVarias} />}
                 {tab === "medicacion" && <SeccionMedicacion meds={meds} desde={desde} hasta={hasta} onToggleToma={toggleToma} />}
                 {tab === "citas"      && <SeccionCitas citas={citas} claveRango={`${desde}-${hasta}`}
-                  acciones={{ onRealizada: marcarCita, onEditar: editarCita, onBorrar: borrarCita }} />}
+                  acciones={accionesCita} />}
                 {tab === "diario"     && <SeccionDiario desde={desde} hasta={hasta} />}
               </>
             )}
