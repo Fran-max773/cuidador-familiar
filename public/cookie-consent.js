@@ -16,6 +16,11 @@
     var bar = document.createElement('div');
     bar.setAttribute('role', 'dialog');
     bar.setAttribute('aria-label', 'Aviso de cookies');
+    // Que no salga en el papel al imprimir el historial o el informe (28-dic-2026)
+    bar.id = 'aviso-cookies';
+    var css = document.createElement('style');
+    css.textContent = '@media print { #aviso-cookies { display: none !important; } }';
+    document.head.appendChild(css);
     bar.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:9999;' +
       'background:#5a8a5a;color:#ffffff;padding:16px 20px;display:flex;' +
       'flex-wrap:wrap;gap:12px;align-items:center;justify-content:center;' +

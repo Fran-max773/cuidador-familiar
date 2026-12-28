@@ -465,9 +465,21 @@ function SeccionTareas({ tareas, claveRango, acciones, onDescartarAntes }: {
       <p className="text-sm text-gray-500">
         {completadas} completadas · {pendientes} pendientes{descartadas ? ` · ${descartadas} descartadas` : ""} · {tareas.length} total
       </p>
-      <p className="text-xs text-gray-400 print:hidden">
+      <p className="text-sm text-gray-600 print:hidden">
         ¿Algo mal apuntado? Toca «Opciones» en cada tarea para marcarla, descartarla, cambiar el texto o borrarla.
       </p>
+      {meses.map(([mes, items], i) => (
+        <MesPlegable
+          key={`${mes}-${claveRango}`}
+          titulo={mesLabel(mes)}
+          resumen={`${items.filter(t => t.completada).length}/${items.length} completadas`}
+          abiertoInicial={i === 0}
+        >
+          <div className="space-y-0.5">
+            {items.map((t) => <FilaTareaHistorial key={t.id} t={t} acciones={acciones} />)}
+          </div>
+        </MesPlegable>
+      ))}
       {pendientes > 0 && (
         <div className="print:hidden">
           {!limpiando ? (
@@ -475,7 +487,7 @@ function SeccionTareas({ tareas, claveRango, acciones, onDescartarAntes }: {
               onClick={() => setLimpiando(true)}
               className="min-h-[44px] text-sm font-medium text-sage-700 underline"
             >
-              Descartar de golpe las tareas pendientes antiguas…
+              Marcar como descartadas las pendientes antiguas (no se borran)…
             </button>
           ) : (
             <div className="rounded-xl border border-beige-200 bg-beige-50 p-3 space-y-2">
@@ -510,18 +522,6 @@ function SeccionTareas({ tareas, claveRango, acciones, onDescartarAntes }: {
           )}
         </div>
       )}
-      {meses.map(([mes, items], i) => (
-        <MesPlegable
-          key={`${mes}-${claveRango}`}
-          titulo={mesLabel(mes)}
-          resumen={`${items.filter(t => t.completada).length}/${items.length} completadas`}
-          abiertoInicial={i === 0}
-        >
-          <div className="space-y-0.5">
-            {items.map((t) => <FilaTareaHistorial key={t.id} t={t} acciones={acciones} />)}
-          </div>
-        </MesPlegable>
-      ))}
     </div>
   );
 }
@@ -658,7 +658,7 @@ function SeccionCitas({ citas, claveRango, acciones }: { citas: Cita[]; claveRan
       <p className="text-sm text-gray-500">
         {proximas} próximas · {realizadas} realizadas · {pendientes > 0 ? `${pendientes} sin confirmar · ` : ""}{citas.length} total
       </p>
-      <p className="text-xs text-gray-400 print:hidden">
+      <p className="text-sm text-gray-600 print:hidden">
         Toca «Opciones» en cada cita para marcarla como realizada, cambiarla o borrarla.
       </p>
       {meses.map(([mes, items], i) => (
@@ -773,7 +773,7 @@ function CalendarioTareas({ tareas, calDesde, calHasta }: { tareas: Tarea[]; cal
       {getMesesEnRango(calDesde, calHasta).map(({ año, mes }) => (
         <CalendarioMes key={`${año}-${mes}`} año={año} mes={mes}
           renderDia={(fecha) => (porFecha[fecha] ?? []).map((t) => (
-            <div key={t.id} className={cn("text-[9px] leading-tight truncate",
+            <div key={t.id} className={cn("text-[9px] print:text-[10px] leading-tight break-words",
               t.completada ? "text-green-700 line-through" : t.descartada ? "text-gray-400 line-through" : "text-gray-700")}>
               {t.completada ? "✓" : t.descartada ? "–" : "·"} {t.texto}
             </div>
@@ -799,7 +799,7 @@ function CalendarioMedicacion({ meds, calDesde, calHasta }: { meds: Medicacion[]
               const tomadas = m.horas.filter((h) => m.completadasEn.includes(`${fecha}_${h}`)).length;
               const total = m.horas.length;
               return (
-                <div key={m.id} className={cn("text-[9px] leading-tight truncate font-medium",
+                <div key={m.id} className={cn("text-[9px] print:text-[10px] leading-tight break-words font-medium",
                   tomadas === total ? "text-green-700" : tomadas === 0 ? "text-red-600" : "text-amber-600")}>
                   {tomadas === total ? "✓" : tomadas === 0 ? "✗" : `${tomadas}/${total}`} {m.nombre}
                 </div>
@@ -825,7 +825,7 @@ function CalendarioCitas({ citas, calDesde, calHasta }: { citas: Cita[]; calDesd
       {getMesesEnRango(calDesde, calHasta).map(({ año, mes }) => (
         <CalendarioMes key={`${año}-${mes}`} año={año} mes={mes}
           renderDia={(fecha) => (porFecha[fecha] ?? []).map((c) => (
-            <div key={c.id} className={cn("text-[9px] leading-tight truncate",
+            <div key={c.id} className={cn("text-[9px] print:text-[10px] leading-tight break-words",
               c.realizada ? "text-green-700" : fecha <= hoy ? "text-red-600" : "text-sky-700")}>
               {c.realizada ? "✓" : "·"} {c.hora} {c.titulo}
             </div>

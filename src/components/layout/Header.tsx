@@ -4,6 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { HeartHandshake, ChevronLeft, HelpCircle, BookMarked } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SosButton } from "./SosButton";
+import { AvisoSosArriba } from "./AvisoSosArriba";
 
 const rutas: Record<string, string> = {
   "/que-hago-si": "Qué hago si…",
@@ -30,7 +31,7 @@ export function Header() {
         ? "bg-gradient-to-r from-warm-600 to-warm-300"
         : "bg-gradient-to-r from-warm-600 to-warm-300 shadow-sm"
     )}>
-      <div className="max-w-2xl mx-auto px-4 h-14 flex items-center gap-2">
+      <div className="relative max-w-2xl mx-auto px-4 h-14 flex items-center gap-2">
         {esHome ? (
           <>
             <Link href="/" className="flex items-center gap-2 text-white/90 flex-shrink-0">
@@ -55,6 +56,7 @@ export function Header() {
               <span className="text-xs font-medium">Ayuda</span>
             </Link>
             <SosButton />
+            <AvisoSosArriba />
           </>
         ) : (
           <>
