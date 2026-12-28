@@ -841,13 +841,15 @@ function CalendarioCitas({ citas, calDesde, calHasta }: { citas: Cita[]; calDesd
 // celdas medían ~50 px con letra de 9 px: ilegible. Aquí, un mes cada vez, cada día
 // con una pastilla «hechas/total» y un color común a todas las pestañas, y al tocar
 // un día, un panel con todo lo de ese día en letra grande.
-type ColorDia = "verde" | "ambar" | "rojo" | "azul" | "gris";
+type ColorDia = "verde" | "ambar" | "rojo" | "rosa" | "azul" | "gris";
 interface EstadoDia { texto: string; color: ColorDia; detalle: string }
 
 const CLASE_COLOR: Record<ColorDia, string> = {
   verde: "bg-green-700 text-white",
   ambar: "bg-amber-300 text-gray-900",
   rojo:  "bg-red-600 text-white",
+  // Medicación sin tomas: casi siempre es «no se apuntó», no «no se dio»; por eso no grita
+  rosa:  "bg-rose-100 text-rose-900 !border-rose-300",
   azul:  "bg-sky-700 text-white",
   gris:  "bg-gray-200 text-gray-700",
 };
@@ -899,9 +901,10 @@ function estadoMedicacion(meds: Medicacion[], fecha: string, hoy: string): Estad
   const esperadas = activas.reduce((s, m) => s + m.horas.length, 0);
   if (!esperadas) return null;
   const tomadas = activas.reduce((s, m) => s + m.horas.filter((h) => m.completadasEn.includes(`${fecha}_${h}`)).length, 0);
+  const color = colorSegun(tomadas, esperadas, fecha, hoy);
   return {
     texto: `${tomadas}/${esperadas}`,
-    color: colorSegun(tomadas, esperadas, fecha, hoy),
+    color: color === "rojo" ? "rosa" : color,
     detalle: `${plural(esperadas, "toma", "tomas")}, ${plural(tomadas, "marcada", "marcadas")}`,
   };
 }
@@ -919,9 +922,9 @@ function estadoCitas(lista: Cita[] | undefined, fecha: string, hoy: string): Est
 }
 
 const LEYENDA: Record<"tareas" | "medicacion" | "citas", [ColorDia, string, string][]> = {
-  tareas:     [["verde", "2/2", "Todas hechas"], ["ambar", "1/2", "Solo una parte"], ["rojo", "0/2", "Ninguna apuntada como hecha"], ["azul", "1/2", "Hoy (el día no ha terminado)"], ["gris", "–", "Solo tareas descartadas"]],
-  medicacion: [["verde", "3/3", "Todas las tomas apuntadas"], ["ambar", "1/3", "Solo una parte"], ["rojo", "0/3", "Ninguna toma apuntada"], ["azul", "1/3", "Hoy (el día no ha terminado)"]],
-  citas:      [["verde", "1/1", "Apuntada como realizada"], ["ambar", "1/2", "Solo alguna apuntada"], ["rojo", "0/1", "Sin apuntar si fuiste"], ["azul", "1", "Próxima o de hoy"]],
+  tareas:     [["verde", "2/2", "Todas hechas"], ["ambar", "1/2", "Una parte"], ["rojo", "0/2", "Ninguna hecha"], ["azul", "1/2", "Hoy o próximo"], ["gris", "–", "Descartadas"]],
+  medicacion: [["verde", "3/3", "Todas apuntadas"], ["ambar", "1/3", "Una parte"], ["rosa", "0/3", "Sin apuntar"], ["azul", "1/3", "Hoy"]],
+  citas:      [["verde", "1/1", "Realizada"], ["ambar", "1/2", "Alguna"], ["rojo", "0/1", "Sin confirmar"], ["azul", "1", "Próxima u hoy"]],
 };
 
 function CalendarioPantalla({ tab, mes, hoy, estado, seleccionado, onSeleccionar, onMes, onEsteMes, puedeAvanzar }: {
@@ -962,6 +965,19 @@ function CalendarioPantalla({ tab, mes, hoy, estado, seleccionado, onSeleccionar
           <ChevronRight size={22} />
         </button>
       </div>
+      {/* Leyenda en palabras, compacta para que los días se vean sin bajar */}
+      <div className="px-3 py-2 border-b border-beige-200 space-y-1.5">
+        <ul className="flex flex-wrap gap-x-3 gap-y-1">
+          {LEYENDA[tab].map(([color, ejemplo, texto]) => (
+            <li key={color} className="flex items-center gap-1.5 text-sm text-gray-700">
+              <span className={cn("text-[13px] font-bold leading-none px-1.5 py-1 rounded-md flex-shrink-0 border border-transparent", CLASE_COLOR[color])}>{ejemplo}</span>
+              {texto}
+            </li>
+          ))}
+        </ul>
+        {tab === "medicacion" && <p className="text-sm text-gray-700">«Sin apuntar» no es «no se dio»: quizá se dio y no se anotó.</p>}
+        <p className="text-sm text-gray-600">Toca un día para ver qué hubo. Sin color: nada apuntado. Borde azul: hoy. Marco negro: el día abierto.</p>
+      </div>
       {/* Días de la semana */}
       <div className="grid grid-cols-7 bg-gray-50 border-b border-beige-200" aria-hidden="true">
         {DIAS_SEMANA.map((d) => (
@@ -994,26 +1010,13 @@ function CalendarioPantalla({ tab, mes, hoy, estado, seleccionado, onSeleccionar
               )}
               <span className={cn("text-sm leading-none", esHoy ? "font-bold text-sky-700" : "text-gray-600")}>{dia}</span>
               {e && (
-                <span className={cn("text-[13px] font-bold leading-none px-1.5 py-1 rounded-md", CLASE_COLOR[e.color])}>
+                <span className={cn("text-[13px] font-bold leading-none px-1.5 py-1 rounded-md border border-transparent", CLASE_COLOR[e.color])}>
                   {e.texto}
                 </span>
               )}
             </button>
           );
         })}
-      </div>
-      {/* Leyenda en palabras */}
-      <div className="px-3 py-3 border-t border-beige-200 space-y-1.5">
-        <p className="text-sm text-gray-700 font-medium">Toca un día para ver qué hubo.</p>
-        <ul className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-x-3 gap-y-1.5">
-          {LEYENDA[tab].map(([color, ejemplo, texto]) => (
-            <li key={color} className="flex items-center gap-2 text-sm text-gray-700">
-              <span className={cn("text-[13px] font-bold leading-none px-1.5 py-1 rounded-md flex-shrink-0", CLASE_COLOR[color])}>{ejemplo}</span>
-              {texto}
-            </li>
-          ))}
-        </ul>
-        <p className="text-sm text-gray-600">Borde azul: hoy. Marco negro: el día que estás viendo.</p>
       </div>
     </div>
   );
@@ -1110,7 +1113,7 @@ function PanelDia({ fecha, hoy, tab, tareasDia, citasDia, meds, accionesTarea, a
           <p className="text-[17px] text-gray-600">Este día aún no ha llegado: sus tomas se marcan en Hoy.</p>
         ) : medsDia.length ? (
           <div className="space-y-4">
-            <p className="text-base text-gray-700">¿Olvidaste apuntar una toma? Tócala y te preguntará si la diste.</p>
+            <p className="text-base text-gray-700">«Sin apuntar» no quiere decir que no se diera. Si se la diste y no lo anotaste, tócala y te preguntará.</p>
             {medsDia.map((m) => <TomasDelDia key={m.id} med={m} fecha={fecha} onToggleToma={onToggleToma} />)}
           </div>
         ) : (
@@ -1388,10 +1391,10 @@ export default function HistorialPage() {
     : "Historial de cuidados — Cuidador Familiar";
 
   const tabs: { id: Tab; label: string; Icon: React.ElementType; color: string; colorInactivo: string }[] = [
-    { id: "tareas",     label: "Tareas",     Icon: ClipboardList, color: "bg-sage-500 text-white shadow-sm",   colorInactivo: "bg-sage-200 text-sage-800 hover:bg-sage-300"      },
-    { id: "medicacion", label: "Medicación", Icon: Pill,          color: "bg-purple-500 text-white shadow-sm", colorInactivo: "bg-purple-200 text-purple-800 hover:bg-purple-300" },
-    { id: "citas",      label: "Citas",      Icon: CalendarDays,  color: "bg-sky-500 text-white shadow-sm",    colorInactivo: "bg-sky-200 text-sky-800 hover:bg-sky-300"          },
-    { id: "diario",     label: "Diario",     Icon: BookOpen,      color: "bg-violet-600 text-white shadow-sm", colorInactivo: "bg-violet-200 text-violet-800 hover:bg-violet-300" },
+    { id: "tareas",     label: "Tareas",     Icon: ClipboardList, color: "bg-sage-600 text-white shadow-sm",   colorInactivo: "bg-gray-100 text-gray-700 hover:bg-gray-200"      },
+    { id: "medicacion", label: "Medicación", Icon: Pill,          color: "bg-purple-600 text-white shadow-sm", colorInactivo: "bg-gray-100 text-gray-700 hover:bg-gray-200" },
+    { id: "citas",      label: "Citas",      Icon: CalendarDays,  color: "bg-sky-600 text-white shadow-sm",    colorInactivo: "bg-gray-100 text-gray-700 hover:bg-gray-200"          },
+    { id: "diario",     label: "Diario",     Icon: BookOpen,      color: "bg-violet-600 text-white shadow-sm", colorInactivo: "bg-gray-100 text-gray-700 hover:bg-gray-200" },
   ];
 
   return (
@@ -1447,35 +1450,37 @@ export default function HistorialPage() {
                 key={id}
                 onClick={() => setTab(id)}
                 className={cn(
-                  "flex-1 min-w-0 flex items-center justify-center gap-1 py-3 px-1 rounded-2xl text-sm font-semibold transition-all border",
+                  "flex-1 min-w-0 flex items-center justify-center gap-1 py-3 px-0.5 min-[400px]:px-1 rounded-2xl text-sm max-[359px]:text-[13px] font-semibold transition-all border",
                   tab === id ? cn(color, "border-gray-900") : cn(colorInactivo, "border-transparent")
                 )}
               >
                 {/* En móviles estrechos, solo el texto: con el icono «Medicación» no cabía */}
-                <Icon size={15} className="max-[399px]:hidden flex-shrink-0" />
+                <Icon size={15} className="max-[449px]:hidden flex-shrink-0" />
                 {label}
               </button>
             ))}
           </div>
 
-          {/* Vista lista / calendario, y atajo a la caja de imprimir del final */}
-          <div className="flex gap-2">
-            <button
-              onClick={() => elegirVista(false)}
-              aria-pressed={!vistaCalendario}
-              className={cn("flex-1 min-w-0 flex items-center justify-center gap-1.5 min-h-[44px] rounded-xl text-sm font-medium border transition-all",
-                !vistaCalendario ? "bg-gray-700 text-white border-gray-700" : "border-gray-200 text-gray-600 hover:bg-gray-50")}
-            >
-              <List size={15} className="max-[399px]:hidden flex-shrink-0" /> Lista
-            </button>
-            <button
-              onClick={() => elegirVista(true)}
-              aria-pressed={vistaCalendario}
-              className={cn("flex-1 min-w-0 flex items-center justify-center gap-1.5 min-h-[44px] rounded-xl text-sm font-medium border transition-all",
-                vistaCalendario ? "bg-gray-700 text-white border-gray-700" : "border-gray-200 text-gray-600 hover:bg-gray-50")}
-            >
-              <LayoutGrid size={15} className="max-[399px]:hidden flex-shrink-0" /> Calendario
-            </button>
+          {/* Vista lista / calendario: interruptor de dos mitades («cómo verlo»), y aparte el atajo a imprimir */}
+          <div className="flex gap-2 items-center">
+            <div className="flex-1 min-w-0 flex rounded-xl border border-gray-300 overflow-hidden" role="group" aria-label="Cómo ver el historial">
+              <button
+                onClick={() => elegirVista(false)}
+                aria-pressed={!vistaCalendario}
+                className={cn("flex-1 min-w-0 flex items-center justify-center gap-1.5 min-h-[44px] text-sm font-medium transition-all focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky-600",
+                  !vistaCalendario ? "bg-gray-700 text-white" : "bg-white text-gray-600 hover:bg-gray-50")}
+              >
+                <List size={15} className="max-[399px]:hidden flex-shrink-0" /> Lista
+              </button>
+              <button
+                onClick={() => elegirVista(true)}
+                aria-pressed={vistaCalendario}
+                className={cn("flex-1 min-w-0 flex items-center justify-center gap-1.5 min-h-[44px] text-sm font-medium border-l border-gray-300 transition-all focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky-600",
+                  vistaCalendario ? "bg-gray-700 text-white" : "bg-white text-gray-600 hover:bg-gray-50")}
+              >
+                <LayoutGrid size={15} className="max-[399px]:hidden flex-shrink-0" /> Calendario
+              </button>
+            </div>
             <button
               onClick={irACajaImprimir}
               className="flex-shrink-0 flex items-center justify-center gap-1 min-h-[44px] px-3 rounded-xl text-sm font-medium border border-sky-200 text-sky-700 hover:bg-sky-50"
