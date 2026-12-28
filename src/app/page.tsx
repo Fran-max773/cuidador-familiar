@@ -108,6 +108,18 @@ export default function HoyPage() {
     <div className="-mt-3">
       <h1 className="sr-only">Cuidador Familiar: hoy</h1>
 
+      {/* Banda «Cuidador Familiar» solo en pantallas altas (29-dic, pedido de Fran): en su móvil sobraba hueco
+          bajo el Diario. En las bajas no sale, para que quepan las 5 tarjetas sin bajar (medido el 29-dic: con 780 px sobra hueco incluso con todo vacío). La fecha sigue en la barra. -mt-6: su margen se funde con el -mt-3 del contenedor. */}
+      <div
+        aria-hidden
+        style={{ width: "100vw", marginLeft: "calc(-50vw + 50%)" }}
+        className="hidden [@media(min-height:780px)]:block -mt-6 mb-3 bg-gradient-to-r from-warm-600 to-warm-300 rounded-b-3xl"
+      >
+        <div className="max-w-2xl mx-auto px-4 pt-2 pb-3">
+          <p className="text-2xl font-bold text-white tracking-tight drop-shadow-sm">Cuidador Familiar</p>
+        </div>
+      </div>
+
       <AvisoGrupo enHoy />
       <TarjetaGuia />
 
