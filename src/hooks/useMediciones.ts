@@ -120,8 +120,11 @@ export function useMediciones() {
       setLocal((prev) => prev.filter((m) => m.id !== id));
       return;
     }
+    const antes = remoto;
     setRemoto((p) => p.filter((m) => m.id !== id));
-    await supabase.from("mediciones").delete().eq("id", id).eq("grupo_id", sesion.grupoId);
+    const { error: e } = await supabase.from("mediciones").delete().eq("id", id).eq("grupo_id", sesion.grupoId);
+    // Si falla (sin conexión), que la medición vuelva a la lista en vez de desaparecer solo en pantalla
+    if (e) { console.error("Error al borrar medición:", e); setRemoto(antes); }
   };
 
   // Corregir una medición (errata en el valor, otra hora…). Sigue donde estaba: compartida o solo en el dispositivo.

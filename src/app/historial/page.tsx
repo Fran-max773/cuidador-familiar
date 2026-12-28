@@ -9,6 +9,7 @@ import { TIPOS_MEDICION, formatearValor } from "@/lib/mediciones";
 import { supabase } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
 import { textoToma, aplicarInfo, guardarInfoToma } from "@/lib/tomas";
+import { ModalMedicion } from "@/components/mediciones/ModalMedicion";
 import type { Medicacion, Tarea, Cita, Medicion } from "@/types";
 
 // ── Tipos ─────────────────────────────────────────────────────────────────────
@@ -683,9 +684,13 @@ function SeccionCitas({ citas, claveRango, acciones }: { citas: Cita[]; claveRan
 
 // ── Sección Mediciones (28-dic-2026, pedido por Fran) ─────────────────────────
 // Solo lectura: corregir o borrar se hace en /mediciones, que ya tiene su formulario.
-function FilaMedicionHistorial({ m, conPersona, grande }: { m: Medicion; conPersona: boolean; grande?: boolean }) {
+type AccionesMedicion = { corregir: (m: Medicion) => void; borrar: (id: string) => void };
+
+function FilaMedicionHistorial({ m, conPersona, grande, acciones }: { m: Medicion; conPersona: boolean; grande?: boolean; acciones?: AccionesMedicion }) {
   const cfg = TIPOS_MEDICION[m.tipo];
+  const [confirmando, setConfirmando] = useState(false);
   return (
+    <div className="space-y-1.5">
     <div className={cn("flex items-start gap-3", grande ? "text-[17px]" : "text-sm")}>
       {!grande && <span className="w-12 text-gray-600 text-sm flex-shrink-0">{diaCorto(m.fecha)}</span>}
       <span className={cn("text-gray-600 flex-shrink-0", grande ? "w-14" : "w-12 text-sm")}>{m.hora}</span>
@@ -698,18 +703,26 @@ function FilaMedicionHistorial({ m, conPersona, grande }: { m: Medicion; conPers
         {m.privada && <p className="text-xs text-gray-600 print:hidden">🔒 Solo en este móvil (el grupo no la ve)</p>}
       </div>
     </div>
+    {acciones && !confirmando && (
+      <div className="flex justify-between gap-2 print:hidden">
+        <button onClick={() => acciones.corregir(m)} aria-label={`Corregir ${cfg.corta} ${formatearValor(m)}`}
+          className="min-h-[44px] px-3 rounded-xl border border-gray-400 bg-white text-gray-800 text-sm font-medium">✏️ Corregir</button>
+        <button onClick={() => setConfirmando(true)} aria-label={`Borrar ${cfg.corta} ${formatearValor(m)}`}
+          className="min-h-[44px] px-3 rounded-xl border border-red-300 bg-white text-red-700 text-sm font-medium">🗑️ Borrar</button>
+      </div>
+    )}
+    {acciones && confirmando && (
+      <div className="flex flex-wrap items-center justify-end gap-2 print:hidden">
+        <span role="alert" className={cn("text-gray-700", grande ? "text-base" : "text-sm")}>¿Borrar esta medición? No se puede deshacer.</span>
+        <button onClick={() => setConfirmando(false)} className="min-h-[44px] px-4 rounded-xl border border-gray-400 bg-white text-gray-800 text-sm font-medium">No</button>
+        <button onClick={() => { acciones.borrar(m.id); setConfirmando(false); }} className="min-h-[44px] px-4 rounded-xl bg-red-600 text-white text-sm font-semibold">Sí, borrar</button>
+      </div>
+    )}
+    </div>
   );
 }
 
-function EnlaceCorregirMediciones() {
-  return (
-    <Link href="/mediciones" className="flex items-center justify-center min-h-[44px] px-3 rounded-xl border border-gray-400 bg-white text-gray-800 text-sm font-medium print:hidden">
-      ✏️ Corregir o borrar: abrir la pantalla de Mediciones
-    </Link>
-  );
-}
-
-function SeccionMediciones({ mediciones, claveRango, cargado, error }: { mediciones: Medicion[]; claveRango: string; cargado: boolean; error: string }) {
+function SeccionMediciones({ mediciones, claveRango, cargado, error, acciones }: { mediciones: Medicion[]; claveRango: string; cargado: boolean; error: string; acciones: AccionesMedicion }) {
   const personas = Array.from(new Set(mediciones.map((m) => m.persona).filter(Boolean)));
   // "" = mediciones antiguas sin persona: también tienen su botón, si no desaparecían al filtrar
   const opciones: string[] = mediciones.some((m) => !m.persona) && personas.length ? [...personas, ""] : personas;
@@ -746,12 +759,11 @@ function SeccionMediciones({ mediciones, claveRango, cargado, error }: { medicio
           ))}
         </div>
       )}
-      <EnlaceCorregirMediciones />
       {meses.map(([mes, items], i) => (
         <MesPlegable key={`${mes}-${claveRango}-${activa ?? "todas"}`} titulo={mesLabel(mes)}
           resumen={plural(items.length, "medición", "mediciones")} abiertoInicial={i === 0}>
           <div className="space-y-1.5">
-            {items.map((m) => <FilaMedicionHistorial key={m.id} m={m} conPersona={opciones.length > 1 && activa === null} />)}
+            {items.map((m) => <FilaMedicionHistorial key={m.id} m={m} acciones={acciones} conPersona={opciones.length > 1 && activa === null} />)}
           </div>
         </MesPlegable>
       ))}
@@ -1196,10 +1208,10 @@ function TomasDelDia({ med, fecha, onToggleToma }: { med: Medicacion; fecha: str
   );
 }
 
-function PanelDia({ fecha, hoy, tab, tareasDia, citasDia, medicionesDia, meds, accionesTarea, accionesCita, onToggleToma, onDia, onCerrar, puedeSiguiente }: {
+function PanelDia({ fecha, hoy, tab, tareasDia, citasDia, medicionesDia, meds, accionesTarea, accionesCita, accionesMedicion, onToggleToma, onDia, onCerrar, puedeSiguiente }: {
   fecha: string; hoy: string; tab: TabCal;
   tareasDia: Tarea[]; citasDia: Cita[]; medicionesDia: Medicion[]; meds: Medicacion[];
-  accionesTarea: AccionesTarea; accionesCita: AccionesCita; onToggleToma: ToggleToma;
+  accionesTarea: AccionesTarea; accionesCita: AccionesCita; accionesMedicion: AccionesMedicion; onToggleToma: ToggleToma;
   onDia: (sentido: 1 | -1) => void; onCerrar: () => void; puedeSiguiente: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -1266,10 +1278,9 @@ function PanelDia({ fecha, hoy, tab, tareasDia, citasDia, medicionesDia, meds, a
         medicionesDia.length ? (
           <div className="space-y-3">
             {medicionesDia.map((m) => (
-              <FilaMedicionHistorial key={m.id} m={m} grande
+              <FilaMedicionHistorial key={m.id} m={m} grande acciones={accionesMedicion}
                 conPersona={new Set(medicionesDia.map((x) => x.persona).filter(Boolean)).size > 1} />
             ))}
-            <EnlaceCorregirMediciones />
           </div>
         ) : (
           <p className="text-[17px] text-gray-600">No hay mediciones apuntadas este día.</p>
@@ -1317,7 +1328,9 @@ export default function HistorialPage() {
   const [yaCargado, setYaCargado]       = useState(false);
   const [sesion]                        = useState(getSesion);
   // Mediciones: el mismo hook que Hoy, /mediciones y el informe (junta lo del grupo y lo de este móvil)
-  const { mediciones: todasMediciones, cargado: medicionesCargadas, error: errorMediciones } = useMediciones();
+  const { mediciones: todasMediciones, cargado: medicionesCargadas, error: errorMediciones, editar: editarMedicion, eliminar: eliminarMedicion, sesion: sesionMed } = useMediciones();
+  const [medEditando, setMedEditando] = useState<Medicion | null>(null);
+  const accionesMedicion: AccionesMedicion = { corregir: setMedEditando, borrar: (id) => { void eliminarMedicion(id); } };
   const [vistaCalendario, setVistaCalendario] = useState(false);
   const [errorAccion, setErrorAccion] = useState("");
   // Calendario en pantalla: un mes cada vez (empieza en el actual) y el día abierto
@@ -1646,8 +1659,8 @@ export default function HistorialPage() {
               className="flex-shrink-0 flex items-center justify-center gap-1 min-h-[44px] px-3 rounded-xl text-sm font-medium border border-sky-200 text-sky-700 hover:bg-sky-50"
               aria-label="Ir a imprimir y al informe para el médico, al final de la página"
             >
-              {/* «o médico»: el informe también está en esa caja. En móviles estrechos se acorta para que quepa «Calendario» */}
-              <Printer size={16} className="max-[399px]:hidden flex-shrink-0" /> Imprimir<span className="max-[379px]:hidden"> o médico</span> <span aria-hidden>↓</span>
+              {/* Texto corto para que quepa «Calendario» a 320 px; el informe del médico está en esa misma caja */}
+              <Printer size={16} className="max-[399px]:hidden flex-shrink-0" /> Ir a imprimir <span aria-hidden>↓</span>
             </button>
           </div>
 
@@ -1719,7 +1732,7 @@ export default function HistorialPage() {
                         citasDia={citasPorFecha[diaSel] ?? []}
                         medicionesDia={medicionesPorFecha[diaSel] ?? []}
                         meds={meds}
-                        accionesTarea={accionesTarea} accionesCita={accionesCita}
+                        accionesTarea={accionesTarea} accionesCita={accionesCita} accionesMedicion={accionesMedicion}
                         onToggleToma={toggleToma}
                         onDia={moverDia}
                         onCerrar={() => setDiaSel(null)}
@@ -1748,7 +1761,7 @@ export default function HistorialPage() {
                 {tab === "citas"      && <SeccionCitas citas={citas} claveRango={`${desde}-${hasta}`}
                   acciones={accionesCita} />}
                 {tab === "mediciones" && <SeccionMediciones mediciones={medicionesPeriodo} claveRango={`${desde}-${hasta}`}
-                  cargado={medicionesCargadas} error={errorMediciones} />}
+                  cargado={medicionesCargadas} error={errorMediciones} acciones={accionesMedicion} />}
                 {tab === "diario"     && <SeccionDiario desde={desde} hasta={hasta} />}
               </>
             )}
@@ -1765,6 +1778,7 @@ export default function HistorialPage() {
           >
             📄 Preparar informe para el médico
           </Link>
+          <p className="text-sm text-gray-700 -mt-1">Resumen de todo en una hoja.</p>
           {calPantalla ? (
             // En el calendario se ve un mes; aquí se elige cuántos salen en papel (acabando en el que se ve)
             <div className="space-y-1">
@@ -1785,8 +1799,20 @@ export default function HistorialPage() {
             <Printer size={18} />
             {calPantalla ? "Imprimir calendario (A4 horizontal)" : "Imprimir / Guardar como PDF"}
           </button>
+          <p className="text-sm text-gray-700 -mt-1">Solo lo que ves en esta pestaña.</p>
         </section>
       </div>
+
+      {/* Corregir una medición desde el Historial (el mismo formulario que en Mediciones) */}
+      <ModalMedicion
+        abierto={medEditando !== null}
+        onCerrar={() => setMedEditando(null)}
+        onGuardar={(datos) => medEditando ? editarMedicion(medEditando.id, datos) : Promise.resolve(false)}
+        medicionInicial={medEditando}
+        sesion={sesionMed}
+        personasPrevias={Array.from(new Set(todasMediciones.map((x) => x.persona))).filter(Boolean)}
+        tipoInicial={medEditando?.tipo}
+      />
     </>
   );
 }
