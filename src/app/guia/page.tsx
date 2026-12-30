@@ -267,7 +267,7 @@ export default function GuiaPage() {
             <p className="text-sage-100 text-xs">Pregúntale a la IA sobre cómo usar la app</p>
           </div>
         </div>
-        <div className="p-4 h-80 flex flex-col">
+        <div className="p-4 h-[28rem] flex flex-col">
           <ChatInterface
             endpoint="/api/chat-guia"
             mensajeInicial="Hola, soy tu asistente de ayuda. Pregúntame lo que necesites sobre cómo usar Cuidador Familiar: cómo añadir una medicación, cómo funciona la corrección de tomas, cómo crear un grupo familiar… Estoy aquí para ayudarte."

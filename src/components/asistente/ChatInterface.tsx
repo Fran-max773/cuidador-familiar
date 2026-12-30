@@ -47,9 +47,15 @@ export function ChatInterface({ endpoint = "/api/chat", mensajeInicial }: Props)
     } catch { /* si falla, se queda la bienvenida de siempre */ }
   }, [endpoint]);
 
+  // Al abrir, el saludo se lee desde el principio; mientras piensa, al final (se ven los puntos);
+  // al llegar una respuesta, desde su primera línea (si no, en cajas bajas solo se ve el final).
   useEffect(() => {
     const el = scrollAreaRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
+    if (!el) return;
+    if (cargando) { el.scrollTop = el.scrollHeight; return; }
+    if (mensajes.length <= 1) { el.scrollTop = 0; return; }
+    const ultimo = el.lastElementChild as HTMLElement | null;
+    el.scrollTop = ultimo ? Math.max(0, ultimo.offsetTop - 8) : el.scrollHeight;
   }, [mensajes, cargando]);
 
   const enviar = async () => {
@@ -107,7 +113,7 @@ export function ChatInterface({ endpoint = "/api/chat", mensajeInicial }: Props)
 
   return (
     <div className="flex flex-col h-full">
-      <div ref={scrollAreaRef} className="flex-1 overflow-y-auto space-y-4 pb-4">
+      <div ref={scrollAreaRef} className="relative flex-1 overflow-y-auto space-y-4 pb-4">
         {mensajes.map((msg) => (
           <div
             key={msg.id}
@@ -120,13 +126,13 @@ export function ChatInterface({ endpoint = "/api/chat", mensajeInicial }: Props)
             )}
             <div
               className={cn(
-                "max-w-[80%] px-4 py-3 rounded-2xl text-base leading-relaxed",
+                "max-w-[80%] px-4 py-3 rounded-2xl text-base leading-relaxed whitespace-pre-wrap",
                 msg.rol === "usuario"
                   ? "bg-sage-500 text-white rounded-tr-sm"
                   : "bg-white border border-beige-200 text-gray-800 rounded-tl-sm"
               )}
             >
-              {msg.texto}
+              {msg.rol === "asistente" ? msg.texto.replace(/\*\*/g, "") : msg.texto}
             </div>
           </div>
         ))}

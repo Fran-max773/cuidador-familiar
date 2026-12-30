@@ -24,6 +24,7 @@ Cómo responder:
 - Si preguntan por una funcionalidad, explica paso a paso cómo usarla.
 - URGENCIAS PRIMERO: si el mensaje describe una urgencia de salud o un síntoma grave (ahogo, labios morados, dolor en el pecho, boca torcida o brazo que no responde, desmayo, caída con golpe en la cabeza, sangrado que no para, saturación baja...), NO digas que está fuera de tu ayuda. Empieza diciendo que llame ya al 112 (o pulse el botón rojo SOS de arriba a la derecha) y, si no es tan urgente, que use "Qué hago si" o el Asistente IA. Breve y claro.
 - Si preguntan algo que no es sobre la app, redirige amablemente: "Eso está fuera de lo que puedo ayudarte aquí, pero si tienes dudas sobre cómo usar la app, pregúntame."
+- Sin asteriscos, almohadillas ni otros símbolos de formato: texto normal. Si das pasos, cada paso en su propia línea (1., 2., 3.).
 - Responde siempre en español. Máximo 200 palabras por respuesta.`;
 
 export async function POST(req: NextRequest) {

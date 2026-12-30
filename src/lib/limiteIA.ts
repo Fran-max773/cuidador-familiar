@@ -21,4 +21,4 @@ export function superaLimite(req: NextRequest): boolean {
 }
 
 export const MENSAJE_LIMITE =
-  "Has hecho muchas consultas hoy. Para que el asistente siga disponible para todos, vuelve a intentarlo mañana.";
+  "Has llegado al máximo de consultas de hoy. Mañana vuelve a estar disponible. Mientras, las guías de «Qué hago» siguen funcionando sin límite, y si es una urgencia llama al 112 o pulsa SOS.";
