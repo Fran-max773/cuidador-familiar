@@ -48,7 +48,7 @@ const fmt = (n: number) => n.toLocaleString("es-ES", { maximumFractionDigits: 1 
 
 export interface ResumenMedicion { tipo: TipoMedicion; n: number; texto: string }
 
-// «media 132/81 · alta (sistólica), de 118 a 145 · baja (diastólica), de 70 a 90».
+// «media 132/81. La máxima, de 118 a 145; la mínima, de 70 a 90» (revisión de uso 30-dic: «alta… baja…» se leía como tensión alta y baja a la vez).
 // Con menos de 3 medidas no se resume: basta la tabla («entre 72 y 72» parecía un error).
 export function resumirMediciones(lista: Medicion[], orden: TipoMedicion[]): ResumenMedicion[] {
   const out: ResumenMedicion[] = [];
@@ -61,8 +61,8 @@ export function resumirMediciones(lista: Medicion[], orden: TipoMedicion[]): Res
       const v2 = de.map((m) => Number(m.valor2 ?? 0)).filter((x) => x > 0);
       const media2 = v2.length ? v2.reduce((s, x) => s + x, 0) / v2.length : 0;
       out.push({ tipo, n: de.length, texto:
-        `media ${Math.round(media)}${v2.length ? `/${Math.round(media2)}` : ""} · alta (sistólica), de ${fmt(Math.min(...v))} a ${fmt(Math.max(...v))}` +
-        (v2.length ? ` · baja (diastólica), de ${fmt(Math.min(...v2))} a ${fmt(Math.max(...v2))}` : "") });
+        `media ${Math.round(media)}${v2.length ? `/${Math.round(media2)}` : ""}. La máxima, de ${fmt(Math.min(...v))} a ${fmt(Math.max(...v))}` +
+        (v2.length ? `; la mínima, de ${fmt(Math.min(...v2))} a ${fmt(Math.max(...v2))}` : "") });
     } else {
       out.push({ tipo, n: de.length, texto: `media ${fmt(media)} · de ${fmt(Math.min(...v))} a ${fmt(Math.max(...v))}` });
     }

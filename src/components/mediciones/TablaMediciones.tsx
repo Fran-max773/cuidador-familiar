@@ -3,6 +3,7 @@ import { useState } from "react";
 import type { Medicion, TipoMedicion } from "@/types";
 import { TIPOS_MEDICION, ORDEN_TIPOS, formatearValor } from "@/lib/mediciones";
 import { cn } from "@/lib/utils";
+import { MarcaAviso } from "./MarcaAviso";
 
 const dmy = (f: string) => f.split("-").reverse().join("/");
 const num = (n: number, dec: boolean) => n.toLocaleString("es-ES", { maximumFractionDigits: dec ? 1 : 0 });
@@ -61,8 +62,8 @@ export function ResumenMediciones({ mediciones }: { mediciones: Medicion[] }) {
   );
 }
 
-function FilaDetalle({ fila, columnas, onEditar, onEliminar }: {
-  fila: FilaTabla; columnas: TipoMedicion[]; onEditar: (m: Medicion) => void; onEliminar: (m: Medicion) => void;
+function FilaDetalle({ fila, columnas, onEditar, onEliminar, claveDe }: {
+  fila: FilaTabla; columnas: TipoMedicion[]; onEditar: (m: Medicion) => void; onEliminar: (m: Medicion) => void; claveDe?: (m: Medicion) => string;
 }) {
   const [abierta, setAbierta] = useState(false);
   const [confirmar, setConfirmar] = useState<Medicion | null>(null);
@@ -75,7 +76,7 @@ function FilaDetalle({ fila, columnas, onEditar, onEliminar }: {
         {columnas.map((t) => (
           <td key={t} className="px-3 py-2 whitespace-nowrap font-semibold text-gray-800">
             {fila.porTipo[t]
-              ? fila.porTipo[t]!.map((m) => <span key={m.id} className="block">{formatearValor(m)}</span>)
+              ? fila.porTipo[t]!.map((m) => <span key={m.id} className="block">{formatearValor(m)} <MarcaAviso medicion={m} clave={claveDe?.(m)} className="font-semibold" /></span>)
               : <span className="text-gray-300 font-normal">–</span>}
           </td>
         ))}
@@ -116,8 +117,8 @@ function FilaDetalle({ fila, columnas, onEditar, onEliminar }: {
   );
 }
 
-export function TablaMediciones({ mediciones, onEditar, onEliminar }: {
-  mediciones: Medicion[]; onEditar: (m: Medicion) => void; onEliminar: (m: Medicion) => void;
+export function TablaMediciones({ mediciones, onEditar, onEliminar, claveDe }: {
+  mediciones: Medicion[]; onEditar: (m: Medicion) => void; onEliminar: (m: Medicion) => void; claveDe?: (m: Medicion) => string;
 }) {
   const columnas = ORDEN_TIPOS.filter((t) => mediciones.some((m) => m.tipo === t));
   const filas = agrupar(mediciones);
@@ -135,7 +136,7 @@ export function TablaMediciones({ mediciones, onEditar, onEliminar }: {
           </tr>
         </thead>
         <tbody>
-          {filas.map((f) => <FilaDetalle key={f.clave} fila={f} columnas={columnas} onEditar={onEditar} onEliminar={onEliminar} />)}
+          {filas.map((f) => <FilaDetalle key={f.clave} fila={f} columnas={columnas} onEditar={onEditar} onEliminar={onEliminar} claveDe={claveDe} />)}
         </tbody>
       </table>
     </div>

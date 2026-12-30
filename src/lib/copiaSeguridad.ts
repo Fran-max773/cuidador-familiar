@@ -19,6 +19,8 @@ const LISTAS = {
 // Lista de ids de texto (tareas archivadas en este dispositivo)
 const CLAVE_OCULTAS = "cf_tareas_ocultas";
 const CLAVE_PERFIL = "cf_perfil";
+// Cifras de referencia de las mediciones, por persona (30-dic-2026)
+const CLAVE_RANGOS = "cf_rangos_medicion";
 
 type NombreLista = keyof typeof LISTAS;
 
@@ -28,6 +30,7 @@ export interface CopiaSeguridad {
   fecha: string; // ISO
   datos: {
     perfil: unknown | null;
+    rangosMedicion?: Record<string, unknown> | null;
     tareasOcultas: string[];
   } & Record<NombreLista, { id: string }[]>;
 }
@@ -46,7 +49,7 @@ function leerLista<T>(clave: string): T[] {
 }
 
 export function crearCopia(): CopiaSeguridad {
-  const datos = { perfil: leerJson(CLAVE_PERFIL), tareasOcultas: leerLista<string>(CLAVE_OCULTAS) } as CopiaSeguridad["datos"];
+  const datos = { perfil: leerJson(CLAVE_PERFIL), tareasOcultas: leerLista<string>(CLAVE_OCULTAS), rangosMedicion: leerJson(CLAVE_RANGOS) as Record<string, unknown> | null } as CopiaSeguridad["datos"];
   for (const n of Object.keys(LISTAS) as NombreLista[]) datos[n] = leerLista(LISTAS[n]);
   return { app: APP, version: VERSION, fecha: new Date().toISOString(), datos };
 }
@@ -84,7 +87,8 @@ export function leerCopia(texto: string): CopiaSeguridad {
   }
   if (c.version > VERSION) throw new Error("Esta copia es de una versión más nueva de la app. Actualiza la app e inténtalo de nuevo.");
   const d = c.datos as Record<string, unknown>;
-  const datos = { perfil: d.perfil ?? null, tareasOcultas: Array.isArray(d.tareasOcultas) ? d.tareasOcultas.filter((x) => typeof x === "string") : [] } as CopiaSeguridad["datos"];
+  const rangos = d.rangosMedicion && typeof d.rangosMedicion === "object" && !Array.isArray(d.rangosMedicion) ? d.rangosMedicion as Record<string, unknown> : null;
+  const datos = { perfil: d.perfil ?? null, tareasOcultas: Array.isArray(d.tareasOcultas) ? d.tareasOcultas.filter((x) => typeof x === "string") : [], rangosMedicion: rangos } as CopiaSeguridad["datos"];
   for (const n of Object.keys(LISTAS) as NombreLista[]) {
     const lista = d[n];
     // Solo elementos con id de texto: lo demás se ignora
@@ -128,5 +132,13 @@ export function restaurarCopia(c: CopiaSeguridad) {
   if (d.perfil && typeof d.perfil === "object") {
     const actual = leerJson(CLAVE_PERFIL) as { nombre?: string } | null;
     if (!actual || !actual.nombre?.trim()) localStorage.setItem(CLAVE_PERFIL, JSON.stringify(d.perfil));
+  }
+
+  // Cifras de referencia: solo se añaden las personas que aquí no tienen cifras propias (no se pisa nada)
+  if (d.rangosMedicion && typeof d.rangosMedicion === "object") {
+    const actuales = (leerJson(CLAVE_RANGOS) ?? {}) as Record<string, unknown>;
+    for (const [p, r] of Object.entries(d.rangosMedicion)) if (!(p in actuales) && r && typeof r === "object") actuales[p] = r;
+    localStorage.setItem(CLAVE_RANGOS, JSON.stringify(actuales));
+    window.dispatchEvent(new Event("cf-rangos-medicion")); // las marcas abiertas usan ya las cifras restauradas
   }
 }

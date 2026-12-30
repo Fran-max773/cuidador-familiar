@@ -85,7 +85,7 @@ const secciones = [
       "Elige a quién se le ha tomado cada medición y añade una nota si quieres (en ayunas, en reposo…)",
       "En un grupo familiar, las de tu familiar se comparten; las tuyas o de otras personas se quedan solo en tu móvil (🔒), salvo que actives «Compartir con el grupo»",
       "En la página de Mediciones verás un gráfico de cómo evoluciona cada una",
-      "La app no interpreta los valores: es un registro para enseñárselo al médico",
+      "En la tensión, el azúcar y la saturación, la app marca con palabras las tomas que salen de lo habitual y, si se repiten, sugiere enseñárselas al médico. Son avisos orientativos: si su médico le ha dado otras cifras, ponlas en «Cambiar cuándo avisa la app»",
     ],
   },
   {

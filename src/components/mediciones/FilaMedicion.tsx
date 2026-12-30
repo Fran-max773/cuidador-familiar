@@ -4,15 +4,17 @@ import type { Medicion } from "@/types";
 import { TIPOS_MEDICION, formatearValor } from "@/lib/mediciones";
 import { formatearFechaCorta } from "@/lib/utils";
 import { BotonOpciones, BotonOpcion, PanelOpciones } from "@/components/ui/Opciones";
+import { MarcaAviso } from "./MarcaAviso";
 
 interface Props {
   medicion: Medicion;
   mostrarFecha?: boolean;
   onEliminar?: (id: string) => void;
   onEditar?: (m: Medicion) => void;
+  clave?: string; // clave de la persona para las cifras de los avisos
 }
 
-export function FilaMedicion({ medicion: m, mostrarFecha = true, onEliminar, onEditar }: Props) {
+export function FilaMedicion({ medicion: m, mostrarFecha = true, onEliminar, onEditar, clave }: Props) {
   const cfg = TIPOS_MEDICION[m.tipo];
   const [opciones, setOpciones] = useState(false);
   const conOpciones = !!(onEditar || onEliminar);
@@ -27,6 +29,7 @@ export function FilaMedicion({ medicion: m, mostrarFecha = true, onEliminar, onE
             <span className="text-lg font-semibold">{formatearValor(m)}</span>{" "}
             <span className="text-sm text-gray-500">{cfg.unidad}</span>
             <span className="text-sm text-gray-500"> · {cfg.corta}</span>
+            <MarcaAviso medicion={m} clave={clave} className="ml-2" />
           </p>
           <p className="text-sm text-gray-500 truncate">
             {m.persona}

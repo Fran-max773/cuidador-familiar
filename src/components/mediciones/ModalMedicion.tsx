@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { useMiembros } from "@/hooks/useMiembros";
@@ -10,6 +10,10 @@ import {
 } from "@/lib/mediciones";
 import { cn } from "@/lib/utils";
 import { Chip } from "./Chip";
+import { AvisoGuardado } from "./AvisoGuardado";
+import { evaluarMedicion, rangosDe, type Aviso } from "@/lib/avisosMedicion";
+import { leerRangos } from "@/hooks/useRangosMedicion";
+import { claveDe, elegirPersonas, CLAVE_YO, type Personas } from "@/lib/personasMedicion";
 
 const CLS_INPUT = "w-full px-4 py-3 rounded-xl border border-beige-200 focus:outline-none focus:ring-2 focus:ring-sage-300 text-gray-800";
 
@@ -21,9 +25,13 @@ interface Props {
   personasPrevias: string[];
   tipoInicial?: TipoMedicion;
   medicionInicial?: Medicion | null; // si viene, el formulario es para corregirla
+  // Desde las pestañas de Mediciones: con quién empieza elegido ("" = «Otra persona», que se escribe)
+  personaInicial?: string;
+  esCuidada?: boolean; // la de la pestaña es la persona cuidada (se comparte con el grupo por defecto)
+  personas?: Personas; // quién es quién (para usar las cifras de la persona aunque tenga varios nombres)
 }
 
-export function ModalMedicion({ abierto, onCerrar, onGuardar, sesion, personasPrevias, tipoInicial = "tension", medicionInicial = null }: Props) {
+export function ModalMedicion({ abierto, onCerrar, onGuardar, sesion, personasPrevias, tipoInicial = "tension", medicionInicial = null, personaInicial, esCuidada, personas }: Props) {
   const editando = !!medicionInicial;
   const miembros = useMiembros();
   const [nombreFamiliar, setNombreFamiliar] = useState("");
@@ -39,6 +47,9 @@ export function ModalMedicion({ abierto, onCerrar, onGuardar, sesion, personasPr
   const [compartir, setCompartir] = useState(true);
   const [error, setError] = useState("");
   const [guardando, setGuardando] = useState(false);
+  // Aviso tras guardar una toma de hoy fuera de sus cifras (la ventana no se cierra sola)
+  const [aviso, setAviso] = useState<Aviso | null>(null);
+  const [tituloAviso, setTituloAviso] = useState("");
 
   useEffect(() => {
     try {
@@ -59,10 +70,16 @@ export function ModalMedicion({ abierto, onCerrar, onGuardar, sesion, personasPr
   miembros.forEach((m) => anadir(m));
   personasPrevias.forEach((p) => anadir(p));
 
-  // Al abrir: fecha/hora actuales y formulario limpio; la persona por defecto es el familiar
+  // Al abrir: fecha/hora actuales y formulario limpio; la persona por defecto es el familiar.
+  // Solo al pasar de cerrada a abierta (revisión de código 30-dic): si cambiaba personaInicial con la ventana
+  // abierta (Realtime, la primera de «Otros»), se vaciaba lo escrito y desaparecía el aviso.
+  const estabaAbierto = useRef(false);
   useEffect(() => {
-    if (!abierto) return;
+    const acabaDeAbrir = abierto && !estabaAbierto.current;
+    estabaAbierto.current = abierto;
+    if (!acabaDeAbrir) return;
     setError("");
+    setAviso(null);
     if (medicionInicial) {
       const m = medicionInicial;
       const fmt = (n: number | null | undefined) => n == null ? "" : String(n).replace(".", ",");
@@ -75,20 +92,30 @@ export function ModalMedicion({ abierto, onCerrar, onGuardar, sesion, personasPr
       return;
     }
     setTipo(tipoInicial);
-    setPersona("");
-    setOtraPersona(false);
-    setCompartir(true);
+    if (personaInicial === undefined) {
+      setPersona(""); setOtraPersona(false); setCompartir(true);
+    } else {
+      // Las del cuidador u otras personas, privadas por defecto (como al elegirlas a mano)
+      setPersona(personaInicial); setOtraPersona(personaInicial === ""); setCompartir(!!esCuidada);
+    }
     setValor(""); setValor2(""); setNotas("");
     setFecha(fechaLocalHoy());
     setHora(horaLocalAhora());
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [abierto, tipoInicial, medicionInicial?.id]);
+  }, [abierto]);
 
   const personaElegida = persona || familiar;
   const cfg = TIPOS_MEDICION[tipo];
 
   const anadirNota = (s: string) =>
     setNotas((n) => (!n.trim() ? s : n.includes(s) ? n : `${n.trim()}, ${s}`));
+
+  // «Repetir la toma»: mismo tipo y persona, números y nota vacíos, hora de ahora
+  const repetirToma = () => {
+    setAviso(null); setError("");
+    setValor(""); setValor2(""); setNotas("");
+    setFecha(fechaLocalHoy()); setHora(horaLocalAhora());
+  };
 
   const handleGuardar = async () => {
     setError("");
@@ -111,18 +138,40 @@ export function ModalMedicion({ abierto, onCerrar, onGuardar, sesion, personasPr
     if (!fecha || !hora) { setError("Indica la fecha y la hora."); return; }
 
     setGuardando(true);
-    const ok = await onGuardar(
-      { tipo, valor: v, valor2: v2, persona: quien, fecha, hora, notas: notas.trim() },
-      !!sesion && compartir,
-    );
+    const datos = { tipo, valor: v, valor2: v2, persona: quien, fecha, hora, notas: notas.trim() };
+    const ok = await onGuardar(datos, !!sesion && compartir);
     setGuardando(false);
-    if (ok) onCerrar();
+    if (ok) {
+      // Solo en tomas nuevas de hoy: decir «repítela» de una toma del martes no tiene sentido (allí basta la marca)
+      const quienEs = personas ?? elegirPersonas(nombreFamiliar, [], sesion?.miNombre ?? null, miembros);
+      const clave = claveDe({ persona: quien, privada: !(!!sesion && compartir), registradaPor: yo }, quienEs);
+      const tuya = clave === CLAVE_YO;
+      // Solo tomas nuevas de hoy y recientes (2 h): decir «repítela» de la de esta mañana apuntada por la noche no tiene sentido
+      const [hh, mm] = hora.split(":").map(Number);
+      const ahora = new Date();
+      const minutos = ahora.getHours() * 60 + ahora.getMinutes() - (hh * 60 + mm);
+      const reciente = fecha === fechaLocalHoy() && minutos >= -15 && minutos <= 120;
+      const a = !editando && reciente ? evaluarMedicion(datos, rangosDe(leerRangos(), clave), tuya) : null;
+      if (a) {
+        // Revisión de uso: el aviso debe decir de quién es la toma
+        const nombreTipo = cfg.corta.toLowerCase();
+        setTituloAviso(tuya ? `✓ Guardada: tu ${nombreTipo}` : `✓ Guardada: ${nombreTipo} de ${quien}`);
+        setAviso(a);
+      } else onCerrar();
+    }
     else setError("No se ha podido guardar. Comprueba tu conexión e inténtalo de nuevo.");
   };
 
   return (
-    <Modal abierto={abierto} onCerrar={onCerrar} titulo={editando ? "Corregir medición" : "Añadir medición"}>
+    <Modal abierto={abierto} onCerrar={onCerrar} titulo={aviso ? tituloAviso : editando ? "Corregir medición" : "Añadir medición"}>
+      {aviso ? (
+        <AvisoGuardado aviso={aviso} onEntendido={onCerrar} onRepetir={repetirToma} />
+      ) : (
       <div className="space-y-5">
+        {/* Para quién se apunta, bien visible: que no se mezclen las del cuidador con las del familiar */}
+        <p className="rounded-xl bg-sky-50 border border-sky-200 px-4 py-2.5 text-[17px] text-gray-800">
+          Apuntando para: <b>{otraPersona ? (persona.trim() || "otra persona (escribe su nombre)") : personaElegida === yo ? `ti (${yo})` : personaElegida}</b>
+        </p>
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-2">¿Qué has medido?</label>
           <div className="grid grid-cols-2 gap-2">
@@ -256,6 +305,7 @@ export function ModalMedicion({ abierto, onCerrar, onGuardar, sesion, personasPr
           </Button>
         </div>
       </div>
+      )}
     </Modal>
   );
 }

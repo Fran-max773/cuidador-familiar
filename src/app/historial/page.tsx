@@ -10,6 +10,9 @@ import { supabase } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
 import { textoToma, aplicarInfo, guardarInfoToma } from "@/lib/tomas";
 import { ModalMedicion } from "@/components/mediciones/ModalMedicion";
+import { MarcaAviso } from "@/components/mediciones/MarcaAviso";
+import { usePersonasMediciones } from "@/hooks/usePersonasMediciones";
+import { claveDe } from "@/lib/personasMedicion";
 import type { Medicacion, Tarea, Cita, Medicion } from "@/types";
 
 // ── Tipos ─────────────────────────────────────────────────────────────────────
@@ -684,7 +687,7 @@ function SeccionCitas({ citas, claveRango, acciones }: { citas: Cita[]; claveRan
 
 // ── Sección Mediciones (28-dic-2026, pedido por Fran) ─────────────────────────
 // Solo lectura: corregir o borrar se hace en /mediciones, que ya tiene su formulario.
-type AccionesMedicion = { corregir: (m: Medicion) => void; borrar: (id: string) => void };
+type AccionesMedicion = { corregir: (m: Medicion) => void; borrar: (id: string) => void; claveDe?: (m: Medicion) => string };
 
 function FilaMedicionHistorial({ m, conPersona, grande, acciones }: { m: Medicion; conPersona: boolean; grande?: boolean; acciones?: AccionesMedicion }) {
   const cfg = TIPOS_MEDICION[m.tipo];
@@ -697,6 +700,7 @@ function FilaMedicionHistorial({ m, conPersona, grande, acciones }: { m: Medicio
       <div className="flex-1 min-w-0">
         <p className="text-gray-800">
           <span aria-hidden>{cfg.emoji} </span>{cfg.corta}: <b>{formatearValor(m)}</b> <span className="text-gray-500">{cfg.unidad}</span>
+          {" "}<MarcaAviso medicion={m} clave={acciones?.claveDe?.(m)} />
           {conPersona && m.persona && <span className="text-gray-600"> · {m.persona}</span>}
         </p>
         {m.notas && <p className={cn("text-gray-600 italic", grande ? "text-base" : "text-sm")}>{m.notas}</p>}
@@ -1330,7 +1334,8 @@ export default function HistorialPage() {
   // Mediciones: el mismo hook que Hoy, /mediciones y el informe (junta lo del grupo y lo de este móvil)
   const { mediciones: todasMediciones, cargado: medicionesCargadas, error: errorMediciones, editar: editarMedicion, eliminar: eliminarMedicion, sesion: sesionMed } = useMediciones();
   const [medEditando, setMedEditando] = useState<Medicion | null>(null);
-  const accionesMedicion: AccionesMedicion = { corregir: setMedEditando, borrar: (id) => { void eliminarMedicion(id); } };
+  const quienMediciones = usePersonasMediciones(todasMediciones);
+  const accionesMedicion: AccionesMedicion = { corregir: setMedEditando, borrar: (id) => { void eliminarMedicion(id); }, claveDe: (m) => claveDe(m, quienMediciones) };
   const [vistaCalendario, setVistaCalendario] = useState(false);
   const [errorAccion, setErrorAccion] = useState("");
   // Calendario en pantalla: un mes cada vez (empieza en el actual) y el día abierto

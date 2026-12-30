@@ -14,6 +14,11 @@ import { sumarDiasStr, aFecha } from "@/lib/repeticion";
 import { resumirTomas, pocasMarcadas, resumirMediciones, type ResumenTomas } from "@/lib/informe";
 import { TIPOS_MEDICION, ORDEN_TIPOS as ORDEN_MEDICIONES, formatearValor } from "@/lib/mediciones";
 import { TIPOS_INCIDENCIA, recuentoIncidencias } from "@/lib/incidencias";
+import { evaluarMedicion, rangosDe, tieneRangosPropios, AVISO_ORIENTATIVO } from "@/lib/avisosMedicion";
+import { useRangosMedicion } from "@/hooks/useRangosMedicion";
+import { useMiembros } from "@/hooks/useMiembros";
+import { PestanasPersona } from "@/components/mediciones/PestanasPersona";
+import { elegirPersonas, pestanaDe, nombresOtros, claveDe, CLAVE_CUIDADA, CLAVE_YO, type Pestana } from "@/lib/personasMedicion";
 import type { Cita, Medicacion, PerfilFamiliar, Tarea } from "@/types";
 
 // Informe para la cita (tanda 3, 28-dic-2026): una o dos hojas A4 para llevar al médico
@@ -28,6 +33,7 @@ const fechaLarga = (f: string) => { const d = aFecha(f); return `${d.getDate()} 
 const fechaCorta = (f: string) => { const d = aFecha(f); return `${d.getDate()} ${MESES[d.getMonth()].slice(0, 3)}`; };
 const conDia = (f: string) => { const t = `${DIAS[aFecha(f).getDay()]} ${fechaCorta(f)}`; return t[0].toUpperCase() + t.slice(1); };
 const MAX_FILAS_MEDICIONES = 30;
+const MAX_FUERA = 20;
 const MAX_TAREAS = 15;
 
 function Casilla({ activa, onClick, children }: { activa: boolean; onClick: () => void; children: React.ReactNode }) {
@@ -86,17 +92,28 @@ export default function InformePage() {
   const [error, setError] = useState("");
   const [citaId, setCitaId] = useState<string | null>(null);
   const { mediciones, error: errorMediciones } = useMediciones();
+  const { rangos } = useRangosMedicion();
   const { incidencias, error: errorDiario } = useIncidencias();
-  const [persona, setPersona] = useState<string | null>(null);
-  const [preguntas, setPreguntas] = useLocalStorage<string>("cf_preguntas_medico", "");
+  // Pestañas por persona: la cuidada (informe completo), yo u otra persona (solo sus mediciones)
+  const [pestana, setPestana] = useState<Pestana>("cuidada");
+  const [otro, setOtro] = useState<string | null>(null);
+  const miembros = useMiembros();
+  const [preguntasCuidada, setPreguntasCuidada] = useLocalStorage<string>("cf_preguntas_medico", "");
+  // Las preguntas de cada persona aparte: las del médico de la madre no deben salir en la hoja del cuidador
+  const [preguntasOtras, setPreguntasOtras] = useLocalStorage<Record<string, string>>("cf_preguntas_medico_personas", {});
+  const [nombrePropio, setNombrePropio] = useLocalStorage<string>("cf_informe_nombre_propio", "");
   const [periodo, setPeriodo] = useState<Periodo>("mes");
   const [incluir, setIncluir] = useState<Record<Seccion, boolean>>({ medicacion: true, mediciones: true, diario: true, citas: true, tareas: false });
 
   useEffect(() => {
     try { setPerfil(JSON.parse(localStorage.getItem("cf_perfil") ?? "null")); } catch { setPerfil(null); }
-    const id = new URLSearchParams(window.location.search).get("cita");
+    const q = new URLSearchParams(window.location.search);
+    const id = q.get("cita");
     setCitaId(id);
     if (id) setPeriodo("cita");
+    const p = q.get("pestana");
+    if (p === "yo" || p === "otros") setPestana(p);
+    if (q.get("persona")) setOtro(q.get("persona"));
   }, []);
 
   // Se carga todo una vez (medicación entera, citas y tareas de un año): el período se filtra en pantalla
@@ -133,7 +150,9 @@ export default function InformePage() {
   const hechas = pasadas.filter((c) => c.realizada);
   const delMismo = citaElegida ? hechas.find((c) => c.titulo.trim().toLowerCase() === citaElegida.titulo.trim().toLowerCase()) : undefined;
   const ultimaCita = delMismo ?? hechas[0] ?? pasadas[0];
-  const desde = periodo === "mes" ? sumarDiasStr(hoy, -29)
+  const personal = pestana !== "cuidada";
+  const periodoReal: Periodo = personal && periodo === "cita" ? "mes" : periodo;
+  const desde = periodoReal === "mes" ? sumarDiasStr(hoy, -29)
     : periodo === "tres" ? sumarDiasStr(hoy, -89)
     : ultimaCita ? ultimaCita.fecha : sumarDiasStr(hoy, -29);
 
@@ -142,10 +161,19 @@ export default function InformePage() {
 
   // Mediciones de UNA persona. El perfil no se comparte en el grupo: si solo se miraba el nombre del perfil
   // de este móvil, a la hermana sin perfil le salía «no hay mediciones» (revisión en frío 28-dic).
-  const personas = Array.from(new Set(mediciones.map((m) => m.persona).filter(Boolean)));
-  const personaPorDefecto = personas.includes(familiar) ? familiar : personas.includes("Mi familiar") ? "Mi familiar" : personas[0] ?? familiar;
-  const personaInforme = persona && personas.includes(persona) ? persona : personaPorDefecto;
-  const medicionesPeriodo = mediciones.filter((m) => m.persona === personaInforme && m.fecha >= desde && m.fecha <= hoy);
+  // (30-dic) Ahora por pestañas, con la misma regla que /mediciones (elegirPersonas mira quién se apunta más si no hay perfil)
+  const quien = elegirPersonas(nombreFamiliar, mediciones, sesion?.miNombre ?? null, miembros);
+  const otros = nombresOtros(mediciones, quien);
+  const otroActivo = otro && otros.includes(otro) ? otro : otros[0] ?? null;
+  const personaInforme = pestana === "cuidada" ? quien.familiar : pestana === "yo" ? quien.yo : otroActivo ?? "";
+  const nombreHoja = pestana === "yo" ? (nombrePropio.trim() || (quien.yo !== "Yo" ? quien.yo : "")) : personaInforme;
+  const medicionesPeriodo = mediciones.filter((m) =>
+    pestanaDe(m, quien) === pestana && (pestana !== "otros" || m.persona === otroActivo) && m.fecha >= desde && m.fecha <= hoy);
+  // Clave fija de la persona del informe: «Yo» sigue siendo «Yo» al entrar en un grupo (revisión de código 30-dic)
+  const claveInforme = pestana === "cuidada" ? CLAVE_CUIDADA : pestana === "yo" ? CLAVE_YO : otroActivo ?? "";
+  const sinPersona = personal && !claveInforme; // «Otros» sin nadie: no hay dónde guardar preguntas
+  const preguntas = personal ? preguntasOtras[claveInforme] ?? "" : preguntasCuidada;
+  const setPreguntas = (t: string) => { if (sinPersona) return; if (personal) setPreguntasOtras((p) => ({ ...p, [claveInforme]: t })); else setPreguntasCuidada(t); };
   const tiposConDatos = ORDEN_MEDICIONES.filter((t) => medicionesPeriodo.some((m) => m.tipo === t));
   const filasMediciones = (() => {
     const filas = new Map<string, Record<string, string>>();
@@ -159,6 +187,12 @@ export default function InformePage() {
   })();
   // Las 30 últimas: con 3 meses y dos tomas al día la tabla ocupaba varias hojas
   const filasVisibles = filasMediciones.slice(-MAX_FILAS_MEDICIONES);
+  // Tomas fuera de sus cifras de referencia (tensión, azúcar, saturación), de la más reciente a la más antigua
+  const rangosInforme = rangosDe(rangos, claveInforme);
+  const fueraDeRango = [...medicionesPeriodo]
+    .sort((a, b) => `${b.fecha}${b.hora}`.localeCompare(`${a.fecha}${a.hora}`))
+    .map((m) => ({ m, a: evaluarMedicion(m, rangosDe(rangos, claveDe(m, quien))) }))
+    .filter((x) => x.a);
 
   const tomas = resumirTomas(meds, desde, hoy);
   const tomaAhora = tomas.filter((r) => r.activa);
@@ -188,16 +222,32 @@ export default function InformePage() {
           Prepara una hoja con lo apuntado para enseñársela al médico (o a quien valore la dependencia). Puedes imprimirla o guardarla como PDF.
         </p>
         <div>
+          <p className="text-sm font-medium text-gray-700 mb-2">¿De quién es el informe?</p>
+          <PestanasPersona personas={quien} pestana={pestana} onPestana={setPestana} otros={otros} otro={otroActivo} onOtro={setOtro} />
+          {personal && (
+            <p className="text-sm text-gray-600 mt-2">
+              {pestana === "yo" ? "Tu informe" : "Este informe"} lleva solo las mediciones{pestana === "otros" && otroActivo ? ` de ${otroActivo}` : ""} y las preguntas. La medicación, el diario y las citas son de {quien.familiar} y salen en su informe.{pestana === "yo" ? " Tus pastillas, por ahora, no se apuntan en la app." : ""}
+            </p>
+          )}
+        </div>
+        {pestana === "yo" && (
+          <label className="block text-sm font-medium text-gray-700">
+            Tu nombre en la hoja <span className="font-normal text-gray-500">(opcional)</span>
+            <input type="text" value={nombrePropio} onChange={(e) => setNombrePropio(e.target.value)} placeholder="Ej.: Fran García"
+              className="mt-1 w-full px-3 py-2.5 rounded-xl border border-beige-200 text-gray-800 text-base focus:outline-none focus:ring-2 focus:ring-sky-300" />
+          </label>
+        )}
+        <div>
           <p className="text-sm font-medium text-gray-700 mb-2">¿Qué período?</p>
           <div className="flex gap-2 flex-wrap">
-            <Casilla activa={periodo === "mes"} onClick={() => setPeriodo("mes")}>Último mes</Casilla>
-            <Casilla activa={periodo === "tres"} onClick={() => setPeriodo("tres")}>3 meses</Casilla>
-            {ultimaCita && (
-              <Casilla activa={periodo === "cita"} onClick={() => setPeriodo("cita")}>Desde la última cita ({fechaCorta(ultimaCita.fecha)})</Casilla>
+            <Casilla activa={periodoReal === "mes"} onClick={() => setPeriodo("mes")}>Último mes</Casilla>
+            <Casilla activa={periodoReal === "tres"} onClick={() => setPeriodo("tres")}>3 meses</Casilla>
+            {ultimaCita && !personal && (
+              <Casilla activa={periodoReal === "cita"} onClick={() => setPeriodo("cita")}>Desde la última cita ({fechaCorta(ultimaCita.fecha)})</Casilla>
             )}
           </div>
         </div>
-        <div>
+        {!personal && <div>
           <p className="text-sm font-medium text-gray-700 mb-2">¿Qué incluir?</p>
           <div className="flex gap-2 flex-wrap">
             <Casilla activa={incluir.medicacion} onClick={() => alternar("medicacion")}>Medicación</Casilla>
@@ -206,22 +256,13 @@ export default function InformePage() {
             <Casilla activa={incluir.citas} onClick={() => alternar("citas")}>Citas</Casilla>
             <Casilla activa={incluir.tareas} onClick={() => alternar("tareas")}>Tareas</Casilla>
           </div>
-        </div>
-        {incluir.mediciones && personas.length > 1 && (
-          <div>
-            <p className="text-sm font-medium text-gray-700 mb-2">¿Mediciones de quién?</p>
-            <div className="flex gap-2 flex-wrap">
-              {personas.map((p) => (
-                <Casilla key={p} activa={personaInforme === p} onClick={() => setPersona(p)}>{p}</Casilla>
-              ))}
-            </div>
-          </div>
-        )}
+        </div>}
         <label className="block text-sm font-medium text-gray-700">
-          Preguntas para el médico <span className="font-normal text-gray-500">(se guardan en este móvil hasta que las borres)</span>
+          Preguntas para {pestana === "yo" ? "tu" : "el"} médico <span className="font-normal text-gray-500">(se guardan en este móvil hasta que las borres)</span>
           <textarea
             value={preguntas}
             onChange={(e) => setPreguntas(e.target.value)}
+            disabled={sinPersona}
             rows={4}
             placeholder={"Ej.: ¿Puede tomar el paracetamol con el Sintrom?\n¿Por qué duerme tan mal desde el cambio de pastilla?"}
             className="mt-1 w-full px-3 py-2 rounded-xl border border-beige-200 text-gray-800 focus:outline-none focus:ring-2 focus:ring-sky-300"
@@ -248,10 +289,12 @@ export default function InformePage() {
         <article className="bg-white rounded-2xl border border-beige-200 p-4 text-sm text-gray-800 print:border-0 print:p-0 print:rounded-none print:text-[11pt]">
           {/* div y no <header>: al imprimir, globals.css oculta todos los <header> (la cabecera de la app) */}
           <div>
-            <h1 className="text-xl font-bold text-gray-900">Informe de cuidados{nombreFamiliar ? `: ${nombreFamiliar}` : ""}</h1>
+            <h1 className="text-xl font-bold text-gray-900">
+              {personal ? (nombreHoja ? `Mediciones de ${nombreHoja}` : "Mis mediciones") : `Informe de cuidados${nombreFamiliar ? `: ${nombreFamiliar}` : ""}`}
+            </h1>
             <p className="text-gray-700 mt-1">Del {fechaLarga(desde)} al {fechaLarga(hoy)}</p>
-            {citaElegida && <p className="text-gray-700">Para la cita: {citaElegida.titulo}, {conDia(citaElegida.fecha).toLowerCase()} a las {citaElegida.hora}</p>}
-            {(perfil?.edad || perfil?.diagnostico || perfil?.alergias) && (
+            {!personal && citaElegida && <p className="text-gray-700">Para la cita: {citaElegida.titulo}, {conDia(citaElegida.fecha).toLowerCase()} a las {citaElegida.hora}</p>}
+            {!personal && (perfil?.edad || perfil?.diagnostico || perfil?.alergias) && (
               <ul className="mt-2 space-y-0.5">
                 {perfil?.edad && <li><b>Edad:</b> {perfil.edad}</li>}
                 {perfil?.diagnostico && <li><b>Diagnóstico:</b> {perfil.diagnostico}</li>}
@@ -266,7 +309,7 @@ export default function InformePage() {
               : <div className="h-24 border border-dashed border-gray-300 rounded-lg p-2 text-xs text-gray-500">Para escribir a mano en la consulta</div>}
           </Apartado>
 
-          {incluir.diario && (
+          {!personal && incluir.diario && (
             <Apartado titulo="Diario de incidencias">
               {diario.length === 0 ? <p className="text-gray-600">Nada apuntado en el diario en este período.</p> : (
                 <>
@@ -283,7 +326,7 @@ export default function InformePage() {
             </Apartado>
           )}
 
-          {incluir.medicacion && (
+          {!personal && incluir.medicacion && (
             <Apartado titulo="Medicación">
               {tomas.length === 0 ? <p className="text-gray-600">No hay medicación apuntada en este período.</p> : (
                 <table className="w-full text-left border-collapse">
@@ -302,8 +345,8 @@ export default function InformePage() {
             </Apartado>
           )}
 
-          {incluir.mediciones && (
-            <Apartado titulo={`Mediciones${personaInforme !== "Mi familiar" ? ` de ${personaInforme}` : ""}`}>
+          {(personal || incluir.mediciones) && (
+            <Apartado titulo={personal ? "Mediciones" : `Mediciones${personaInforme !== "Mi familiar" ? ` de ${personaInforme}` : ""}`}>
               {medicionesPeriodo.length === 0 ? <p className="text-gray-600">No hay mediciones apuntadas en este período.</p> : (
                 <>
                   <ul className="space-y-0.5 mb-2">
@@ -330,12 +373,27 @@ export default function InformePage() {
                   {filasMediciones.length > filasVisibles.length && (
                     <p className="text-xs text-gray-600 mt-1">Solo las {MAX_FILAS_MEDICIONES} últimas de {filasMediciones.length}. El resto, en la app.</p>
                   )}
+                  {fueraDeRango.length > 0 && (
+                    <div className="mt-3">
+                      <p className="font-semibold">Tomas que salieron altas o bajas ({fueraDeRango.length})</p>
+                      <ul className="text-xs print:text-[9.5pt] space-y-0.5 mt-1">
+                        {fueraDeRango.slice(0, MAX_FUERA).map(({ m, a }) => (
+                          <li key={m.id}>{fechaCorta(m.fecha)} {m.hora} · {TIPOS_MEDICION[m.tipo].corta} <b>{formatearValor(m)}</b> {TIPOS_MEDICION[m.tipo].unidad} ({a!.marca.replace(/^[↑↓] /, "")}){m.notas ? ` · ${m.notas}` : ""}</li>
+                        ))}
+                      </ul>
+                      {fueraDeRango.length > MAX_FUERA && <p className="text-xs text-gray-600 mt-1">Solo las {MAX_FUERA} más recientes.</p>}
+                      <p className="text-xs text-gray-600 mt-1">
+                        Cifras usadas: {tieneRangosPropios(rangos, claveInforme) ? "las que la familia puso en la app" : "las generales de la app"}
+                        {" "}(tensión {rangosInforme.tensionAltaMax}/{rangosInforme.tensionAltaMin} o más, o menos de {rangosInforme.tensionBajaMax}/{rangosInforme.tensionBajaMin}; azúcar menos de {rangosInforme.glucosaBaja} o más de {rangosInforme.glucosaAlta}, o de {rangosInforme.glucosaAltaAyunas} en ayunas; saturación menos de {rangosInforme.saturacionBaja} %, y baja desde {rangosInforme.saturacionMuyBaja} %). {AVISO_ORIENTATIVO}
+                      </p>
+                    </div>
+                  )}
                 </>
               )}
             </Apartado>
           )}
 
-          {incluir.citas && (
+          {!personal && incluir.citas && (
             <Apartado titulo="Citas">
               {citasPeriodo.length === 0 && proximas.length === 0 ? <p className="text-gray-600">No hay citas apuntadas.</p> : (
                 <ul className="space-y-1">
@@ -352,7 +410,7 @@ export default function InformePage() {
             </Apartado>
           )}
 
-          {incluir.tareas && (
+          {!personal && incluir.tareas && (
             <Apartado titulo="Tareas">
               {tareasPeriodo.length === 0 ? <p className="text-gray-600">No hay tareas en este período.</p> : (
                 <p>
@@ -365,7 +423,7 @@ export default function InformePage() {
 
 
           <p className="text-xs text-gray-600 mt-6">
-            Datos apuntados por la familia con la app Cuidador Familiar. La app no interpreta los valores. Hecho el {fechaLarga(hoy)}.
+            {personal ? "Datos apuntados con la app Cuidador Familiar." : "Datos apuntados por la familia con la app Cuidador Familiar."} Las marcas de las mediciones son orientativas, no un diagnóstico. Hecho el {fechaLarga(hoy)}.
           </p>
         </article>
       )}

@@ -8,6 +8,8 @@ import { FilaMedicion } from "@/components/mediciones/FilaMedicion";
 import { CabeceraPlegable, type PropsPlegable } from "@/components/hoy/CabeceraPlegable";
 import { TIPOS_MEDICION, formatearValor } from "@/lib/mediciones";
 import { fechaLocal, formatearFechaCorta } from "@/lib/utils";
+import { usePersonasMediciones } from "@/hooks/usePersonasMediciones";
+import { claveDe } from "@/lib/personasMedicion";
 
 function etiquetaDia(iso: string): string {
   const hoy = new Date();
@@ -21,6 +23,7 @@ export function MedicionesSection({ abierta, onAlternar }: PropsPlegable) {
   const { mediciones, agregar, error, sesion } = useMediciones();
   const [modalAbierto, setModalAbierto] = useState(false);
   const personasPrevias = Array.from(new Set(mediciones.map((m) => m.persona))).filter(Boolean);
+  const quien = usePersonasMediciones(mediciones);
 
   // ── Resumen para la tarjeta plegada: la última medición (la lista viene de más reciente a más antigua) ──
   const ultima = mediciones[0];
@@ -58,7 +61,7 @@ export function MedicionesSection({ abierta, onAlternar }: PropsPlegable) {
       ) : (
         <div className="space-y-2">
           {mediciones.slice(0, 4).map((m) => (
-            <FilaMedicion key={m.id} medicion={m} />
+            <FilaMedicion key={m.id} medicion={m} clave={claveDe(m, quien)} />
           ))}
         </div>
       ))}
@@ -69,6 +72,7 @@ export function MedicionesSection({ abierta, onAlternar }: PropsPlegable) {
         onGuardar={agregar}
         sesion={sesion}
         personasPrevias={personasPrevias}
+        personas={quien}
       />
     </section>
   );

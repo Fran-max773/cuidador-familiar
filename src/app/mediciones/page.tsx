@@ -1,7 +1,10 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Plus, Printer } from "lucide-react";
 import { useMediciones } from "@/hooks/useMediciones";
+import { useMiembros } from "@/hooks/useMiembros";
+import { PestanasPersona } from "@/components/mediciones/PestanasPersona";
+import { elegirPersonas, pestanaDe, nombresOtros, claveDe, CLAVE_CUIDADA, CLAVE_YO, type Pestana } from "@/lib/personasMedicion";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Chip } from "@/components/mediciones/Chip";
@@ -9,9 +12,11 @@ import { FilaMedicion } from "@/components/mediciones/FilaMedicion";
 import { GraficoMedicion } from "@/components/mediciones/GraficoMedicion";
 import { ModalMedicion } from "@/components/mediciones/ModalMedicion";
 import { TablaMediciones, ResumenMediciones } from "@/components/mediciones/TablaMediciones";
+import { ParaElMedico } from "@/components/mediciones/ParaElMedico";
+import { ModalRangos } from "@/components/mediciones/ModalRangos";
 import { TIPOS_MEDICION, ORDEN_TIPOS } from "@/lib/mediciones";
 import { formatearFecha, fechaLocal } from "@/lib/utils";
-import type { Medicion, TipoMedicion } from "@/types";
+import type { Medicion, PerfilFamiliar, TipoMedicion } from "@/types";
 
 const TODAS = "__todas__";
 const PERIODOS: { etiqueta: string; dias: number | null }[] = [
@@ -28,29 +33,49 @@ export default function MedicionesPage() {
   const { mediciones, cargado, agregar, editar, eliminar, error, sesion } = useMediciones();
   const [modalAbierto, setModalAbierto] = useState(false);
   const [editando, setEditando] = useState<Medicion | null>(null);
-  const [persona, setPersona] = useState<string>(TODAS);
+  // Pestañas por persona (30-dic-2026): cuidada / yo / otros (y en «otros», a quién)
+  const [pestana, setPestana] = useState<Pestana>("cuidada");
+  const [otro, setOtro] = useState<string | null>(null);
+  const [perfilNombre, setPerfilNombre] = useState("");
+  const miembros = useMiembros();
+  useEffect(() => {
+    try { setPerfilNombre((JSON.parse(localStorage.getItem("cf_perfil") ?? "null") as PerfilFamiliar | null)?.nombre?.trim() ?? ""); } catch { /* ignorar */ }
+    const p = new URLSearchParams(window.location.search).get("pestana");
+    if (p === "yo" || p === "otros") setPestana(p);
+  }, []);
   const [tipo, setTipo] = useState<TipoMedicion | typeof TODAS>(TODAS);
   const [pendienteBorrar, setPendienteBorrar] = useState<string | null>(null);
   const [vista, setVista] = useState<"tarjetas" | "tabla">("tarjetas");
   const [periodoIdx, setPeriodoIdx] = useState(3);
+  const [rangosAbierto, setRangosAbierto] = useState(false);
 
   const personas = Array.from(new Set(mediciones.map((m) => m.persona))).filter(Boolean);
-  const tiposConDatos = ORDEN_TIPOS.filter((t) => mediciones.some((m) => m.tipo === t));
+  const quien = elegirPersonas(perfilNombre, mediciones, sesion?.miNombre ?? null, miembros);
+  const otros = nombresOtros(mediciones, quien);
+  // En «Otros» siempre hay una persona elegida (la primera si la elegida ya no tiene mediciones)
+  const otroActivo = otro && otros.includes(otro) ? otro : otros[0] ?? null;
+  const dePestana = mediciones.filter((m) => pestanaDe(m, quien) === pestana && (pestana !== "otros" || m.persona === otroActivo));
+  const clave = (m: Medicion) => claveDe(m, quien);
+  // Cifras para los avisos: una por pestaña (la cuidada y «Yo» con clave fija) y una por cada otra persona
+  const opcionesRangos = [
+    { clave: CLAVE_CUIDADA, etiqueta: quien.familiar },
+    { clave: CLAVE_YO, etiqueta: "Yo (tú)" },
+    ...otros.map((n) => ({ clave: n, etiqueta: n })),
+  ];
+  const claveRangosPestana = pestana === "cuidada" ? CLAVE_CUIDADA : pestana === "yo" ? CLAVE_YO : otroActivo ?? undefined;
+  // Con este nombre se apunta al pulsar «Añadir» ("" en «Otros» vacío = «Otra persona», que se escribe)
+  const personaPestana = pestana === "cuidada" ? quien.familiar : pestana === "yo" ? quien.yo : otroActivo ?? "";
+  const tiposConDatos = ORDEN_TIPOS.filter((t) => dePestana.some((m) => m.tipo === t));
 
   // Si el filtro elegido deja de existir (p. ej. se borró la última medición), volver a "Todas"
-  const personaActiva = persona !== TODAS && !personas.includes(persona) ? TODAS : persona;
   const tipoActivo = tipo !== TODAS && !tiposConDatos.includes(tipo) ? TODAS : tipo;
 
   const dias = PERIODOS[periodoIdx].dias;
   const desdeFecha = (() => { if (dias == null) return ""; const d = new Date(); d.setDate(d.getDate() - dias + 1); return fechaLocal(d); })();
   const enPeriodo = mediciones.filter((m) => m.fecha >= desdeFecha);
-  const filtradas = enPeriodo.filter((m) =>
-    (personaActiva === TODAS || m.persona === personaActiva) &&
-    (tipoActivo === TODAS || m.tipo === tipoActivo)
-  );
-
-  // El gráfico necesita un tipo y una sola persona
-  const personaGrafico = personaActiva !== TODAS ? personaActiva : personas.length === 1 ? personas[0] : null;
+  const enPestana = enPeriodo.filter((m) => dePestana.includes(m));
+  const filtradas = enPestana.filter((m) => tipoActivo === TODAS || m.tipo === tipoActivo);
+  const nombreGrafico = pestana === "yo" ? "Tú" : personaPestana;
 
   return (
     <div className="space-y-5 pb-6">
@@ -63,28 +88,30 @@ export default function MedicionesPage() {
         </Button>
       </div>
 
+      <PestanasPersona personas={quien} pestana={pestana}
+        onPestana={(p) => { setPestana(p); setTipo(TODAS); setPendienteBorrar(null); }}
+        otros={otros} otro={otroActivo} onOtro={(n) => { setOtro(n); setTipo(TODAS); }} />
+
       {error && <p className="text-sm text-red-600">{error}</p>}
 
-      {cargado && mediciones.length === 0 ? (
+      {/* Nivel 2 de los avisos: lo que se repite, para enseñarlo al médico (no depende de los filtros) */}
+      <ParaElMedico mediciones={dePestana} personas={quien} pestana={pestana} persona={pestana === "otros" ? otroActivo : null} />
+
+      {cargado && dePestana.length === 0 ? (
         <Card>
-          <p className="text-gray-500 text-center font-medium py-1">Todavía no hay mediciones.</p>
-          <p className="text-gray-400 text-sm text-center mt-1">
-            Pulsa «Añadir» y apunta la primera. Con el tiempo verás aquí cómo evolucionan.
+          <p className="text-gray-500 text-center font-medium py-1">
+            {pestana === "cuidada" ? `Todavía no hay mediciones de ${quien.familiar}.` : pestana === "yo" ? "Todavía no has apuntado mediciones tuyas." : "Todavía no hay mediciones de otras personas."}
+          </p>
+          <p className="text-gray-500 text-sm text-center mt-1">
+            {pestana === "otros"
+              ? "Para apuntar las de otro familiar, pulsa «Añadir» y elige «Otra persona». Así no se mezclan con las de tu familiar."
+              : pestana === "yo"
+              ? "Si tú también te tomas la tensión o el azúcar, apúntalo aquí para enseñárselo a tu médico. Se quedan aparte de las de tu familiar."
+              : "Pulsa «Añadir» y apunta la primera. Con el tiempo verás aquí cómo evolucionan."}
           </p>
         </Card>
-      ) : mediciones.length > 0 && (
+      ) : dePestana.length > 0 && (
         <>
-          {personas.length > 1 && (
-            <div className="no-print">
-              <p className="text-sm font-medium text-gray-600 mb-2">Persona</p>
-              <div className="flex flex-wrap gap-2">
-                <Chip activo={personaActiva === TODAS} onClick={() => setPersona(TODAS)}>Todas</Chip>
-                {personas.map((p) => (
-                  <Chip key={p} activo={personaActiva === p} onClick={() => setPersona(p)}>{p}</Chip>
-                ))}
-              </div>
-            </div>
-          )}
 
           <div className="no-print">
             <p className="text-sm font-medium text-gray-600 mb-2">Tipo</p>
@@ -120,7 +147,7 @@ export default function MedicionesPage() {
             <h1 className="text-xl font-bold text-gray-800">Mediciones de salud</h1>
             <p className="text-sm text-gray-500">
               {PERIODOS[periodoIdx].etiqueta === "Todo" ? "Todo el registro" : `Últimos ${PERIODOS[periodoIdx].etiqueta}`}
-              {personaActiva !== TODAS ? ` · ${personaActiva}` : ""}
+              {` · ${pestana === "yo" ? quien.yo : personaPestana}`}
               {tipoActivo !== TODAS ? ` · ${TIPOS_MEDICION[tipoActivo].corta}` : ""}
             </p>
           </div>
@@ -128,20 +155,16 @@ export default function MedicionesPage() {
           <Card className={vista === "tabla" ? "print:hidden" : ""}>
             {tipoActivo === TODAS ? (
               <p className="text-sm text-gray-400 text-center py-4">
-                Elige un tipo (por ejemplo, Tensión) para ver el gráfico de su evolución.
-              </p>
-            ) : !personaGrafico ? (
-              <p className="text-sm text-gray-400 text-center py-4">
-                Elige una persona para ver el gráfico de su {TIPOS_MEDICION[tipoActivo].corta.toLowerCase()}.
+                Pulsa un tipo (por ejemplo, Tensión) para ver su gráfico.
               </p>
             ) : (
               <>
                 <p className="text-sm font-medium text-gray-600 mb-2 text-center">
-                  {TIPOS_MEDICION[tipoActivo].etiqueta} · {personaGrafico}
+                  {TIPOS_MEDICION[tipoActivo].etiqueta} · {nombreGrafico}
                 </p>
                 <GraficoMedicion
                   tipo={tipoActivo}
-                  mediciones={enPeriodo.filter((m) => m.tipo === tipoActivo && m.persona === personaGrafico)}
+                  mediciones={enPestana.filter((m) => m.tipo === tipoActivo)}
                 />
               </>
             )}
@@ -151,6 +174,7 @@ export default function MedicionesPage() {
             <div className="space-y-4">
               <TablaMediciones
                 mediciones={filtradas}
+                claveDe={clave}
                 onEditar={(m) => { setEditando(m); setModalAbierto(true); }}
                 onEliminar={(m) => eliminar(m.id)}
               />
@@ -173,6 +197,7 @@ export default function MedicionesPage() {
                     <div key={m.id}>
                       <FilaMedicion
                         medicion={m}
+                        clave={clave(m)}
                         mostrarFecha={false}
                         onEliminar={(id) => setPendienteBorrar(pendienteBorrar === id ? null : id)}
                         onEditar={(med) => { setEditando(med); setModalAbierto(true); }}
@@ -199,10 +224,21 @@ export default function MedicionesPage() {
         </>
       )}
 
-      <p className="text-xs text-gray-400 text-center leading-relaxed">
-        Este registro es para llevar un seguimiento y enseñárselo al médico. La app no interpreta los valores:
-        si te preocupa alguna cifra, consulta con un profesional sanitario.
-      </p>
+      <div className="no-print space-y-2">
+        <Button variante="secundario" className="w-full" onClick={() => setRangosAbierto(true)}>
+          ⚙️ Cambiar cuándo avisa la app (cifras del médico)
+        </Button>
+        <p className="text-sm text-gray-700 text-center leading-relaxed">
+          Es una ayuda para enseñárselo al médico, no un diagnóstico. Si una cifra te preocupa, llama a tu centro de salud.
+        </p>
+      </div>
+
+      <ModalRangos
+        abierto={rangosAbierto}
+        onCerrar={() => setRangosAbierto(false)}
+        opciones={opcionesRangos}
+        claveInicial={claveRangosPestana}
+      />
 
       <ModalMedicion
         abierto={modalAbierto}
@@ -212,6 +248,9 @@ export default function MedicionesPage() {
         sesion={sesion}
         personasPrevias={personas}
         tipoInicial={tipoActivo === TODAS ? "tension" : tipoActivo}
+        personaInicial={personaPestana}
+        esCuidada={pestana === "cuidada"}
+        personas={quien}
       />
     </div>
   );
