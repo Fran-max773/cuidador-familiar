@@ -21,6 +21,7 @@ export function fromDb(r: any): Cita {
     fecha: r.fecha, hora: r.hora,
     lugar: r.lugar ?? "", notas: r.notas ?? "",
     realizada: r.realizada ?? false,
+    para: r.para ?? "",
   };
 }
 
@@ -82,8 +83,10 @@ export function useCitas() {
       setCitasLocal((prev) => [...prev, { ...datos, id: crypto.randomUUID(), realizada: false }]);
       return;
     }
+    // «para» solo si no es de la persona cuidada: sin la columna en Supabase, lo de siempre sigue guardándose
+    const { para, ...resto } = datos;
     const { data, error } = await supabase.from("citas")
-      .insert({ grupo_id: sesion.grupoId, ...datos, realizada: false })
+      .insert({ grupo_id: sesion.grupoId, ...resto, ...(para ? { para } : {}), realizada: false })
       .select().single();
     if (error) { console.error("Error al añadir cita:", error); return; }
     setCitasRemoto((p) => p.some((c) => c.id === data.id) ? p :
@@ -105,8 +108,11 @@ export function useCitas() {
       setCitasLocal((prev) => prev.map((c) => c.id === id ? { ...c, ...datos } : c));
       return;
     }
+    const cambiaDueno = datos.para !== undefined && (citasRemoto.find((c) => c.id === id)?.para ?? "") !== datos.para;
+    const { para, ...resto } = datos;
     setCitasRemoto((p) => p.map((c) => c.id === id ? { ...c, ...datos } : c));
-    await supabase.from("citas").update(datos).eq("id", id).eq("grupo_id", sesion.grupoId);
+    await supabase.from("citas").update({ ...resto, ...(para || cambiaDueno ? { para: para ?? "" } : {}) })
+      .eq("id", id).eq("grupo_id", sesion.grupoId);
   };
 
   const eliminar = async (id: string) => {

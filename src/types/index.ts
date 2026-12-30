@@ -7,6 +7,7 @@ export interface Medicacion {
   fechaFin: string;
   completadasEn: string[];  // claves "YYYY-MM-DD_HH:MM" por toma
   tomasInfo?: Record<string, TomaInfo>; // por clave: quién la marcó y cuándo (desde dic-2026)
+  para?: string;            // de quién es: "" = la persona cuidada, "__yo__" o el nombre del miembro (lib/paraQuien.ts)
 }
 
 export interface TomaInfo {
@@ -50,6 +51,7 @@ export interface Cita {
   lugar?: string;
   notas?: string;
   realizada?: boolean;
+  para?: string;            // de quién es (como en Medicacion)
 }
 
 export type TipoMedicion = "tension" | "glucosa" | "temperatura" | "peso" | "saturacion" | "pulso";

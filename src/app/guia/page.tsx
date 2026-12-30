@@ -37,6 +37,7 @@ const secciones = [
     tips: [
       "¿Olvidaste marcar una toma? Usa 'Corrección de tomas' (hasta 60 días atrás)",
       "Puedes añadir varios horarios al mismo medicamento",
+      "¿También tomas tus pastillas? Al añadir, elige «Para mí»: salen aparte en «Mis pastillas» y en tu informe",
       "El historial muestra un calendario visual del cumplimiento",
     ],
   },

@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Check, Plus, Trash2, Pencil, CalendarRange, Clock, X, ChevronDown } from "lucide-react";
 import type { Medicacion } from "@/types";
 import { useMedicacion } from "@/hooks/useMedicacion";
@@ -13,6 +13,11 @@ import { useBorradoDiferido } from "@/hooks/useBorradoDiferido";
 import { AvisoDeshacer } from "@/components/ui/AvisoDeshacer";
 import { CabeceraPlegable, useAvisarUrgente, type PropsPlegable, type TonoResumen } from "@/components/hoy/CabeceraPlegable";
 import { useHoraActual, aMinutos } from "@/hooks/useHoraActual";
+import { getSesion } from "@/hooks/useGrupo";
+import {
+  PARA_CUIDADA, PARA_YO, paraMio, miNombreEnEsteMovil, duenoDe, ordenDuenos,
+  nombreCuidada, tituloBloque, nombreCorto,
+} from "@/lib/paraQuien";
 
 // ── Duraciones ──────────────────────────────────────────────────────────────
 
@@ -43,6 +48,60 @@ function diasRestantes(fechaFin: string): number {
   return Math.round((new Date(fechaFin + "T00:00:00").getTime() - hoy.getTime()) / 86400000);
 }
 
+// ── ¿Para quién es? ─────────────────────────────────────────────────────────
+// A nivel de módulo (nada de componentes dentro de componentes). Lo usan también las citas.
+export function ElegirPara({ para, onPara, cuidada, miPara, miNombre, texto, textoGrupo, original }: {
+  para: string; onPara: (p: string) => void; cuidada: string; miPara: string; miNombre: string | null;
+  texto: string; textoGrupo: string;
+  /** Al editar, de quién era: si se cambia, se avisa de que se mueve con lo ya apuntado */
+  original?: string;
+}) {
+  const idTitulo = useId();
+  const actual = duenoDe(para, miNombre);
+  const cambiaDueno = original !== undefined && duenoDe(original, miNombre) !== actual;
+  const enGrupo = miPara !== PARA_YO;
+  // De otro miembro del grupo (lo apuntó Pepe «para mí»): se enseña como tercera opción para no cambiarlo sin querer
+  const otro = actual !== PARA_CUIDADA && actual !== PARA_YO ? actual : null;
+  const opciones = [
+    { valor: PARA_CUIDADA, etiqueta: cuidada === "tu familiar" ? "Mi familiar" : cuidada, activa: actual === PARA_CUIDADA },
+    { valor: miPara, etiqueta: "Para mí", activa: actual === PARA_YO },
+    ...(otro ? [{ valor: para, etiqueta: otro, activa: true }] : []),
+  ];
+  return (
+    <div>
+      <p id={idTitulo} className="block text-sm font-medium text-gray-700 mb-2">¿Para quién es?</p>
+      <div role="radiogroup" aria-labelledby={idTitulo} className={cn("grid gap-2", otro ? "grid-cols-3" : "grid-cols-2")}>
+        {opciones.map((o) => (
+          <button
+            key={o.etiqueta}
+            type="button"
+            role="radio"
+            aria-checked={o.activa}
+            onClick={() => onPara(o.valor)}
+            className={cn(
+              // Sin animación: el cambio de color tiene que verse al instante (revisión de uso)
+              "min-h-[48px] px-2 rounded-xl text-base font-medium border truncate",
+              o.activa ? "bg-sage-500 text-white border-sage-500" : "border-beige-200 text-gray-700 hover:bg-beige-100"
+            )}
+          >
+            {o.activa ? "✓ " : ""}{o.etiqueta}
+          </button>
+        ))}
+      </div>
+      {actual === PARA_YO && (
+        <p className="text-xs text-gray-600 mt-1.5">
+          {texto}{enGrupo ? ` ${textoGrupo}` : ""}
+        </p>
+      )}
+      {cambiaDueno && (
+        <p className="text-sm text-sky-800 bg-sky-50 border border-sky-200 rounded-xl px-3 py-2 mt-2">
+          Al guardar, pasa con todo lo ya apuntado a {actual === PARA_YO ? "tus cosas" : actual === PARA_CUIDADA ? cuidada : actual} (también en el informe).
+        </p>
+      )}
+    </div>
+  );
+}
+
 // ── Componente ───────────────────────────────────────────────────────────────
 
 // Genera los últimos N días anteriores a hoy con etiqueta legible
@@ -60,6 +119,11 @@ function diasAnteriores(n: number) {
 }
 
 const MARGEN_MIN = 30;
+
+// Fondo de cada bloque de Hoy: la persona cuidada en el verde de siempre, las mías en azul suave,
+// las de otro miembro del grupo en beige. Así se distinguen sin leer.
+const COLOR_BLOQUE = (dueno: string) =>
+  dueno === PARA_CUIDADA ? "bg-sage-100 border-sage-300" : dueno === PARA_YO ? "bg-sky-100 border-sky-300" : "bg-beige-100 border-beige-300";
 
 export function MedicacionSection({ abierta, onAlternar, onUrgente }: PropsPlegable) {
   const { medicaciones, medicacionesRecientes, tomadaHoy, todasTomadas, tomadaEn,
@@ -79,12 +143,28 @@ export function MedicacionSection({ abierta, onAlternar, onUrgente }: PropsPlega
   const [dosis, setDosis]               = useState("");
   const [duracionIdx, setDuracionIdx]   = useState(2); // 1 mes por defecto
   const [fechaFinCustom, setFechaFinCustom] = useState("");
+  // De quién es (camino B): "" = la persona cuidada; «para mí» = mi nombre en el grupo o "__yo__"
+  const [para, setPara] = useState(PARA_CUIDADA);
+
+  // Nombres para los títulos: la persona cuidada (perfil de este móvil) y yo (nombre en el grupo, si lo hay).
+  // Se leen al montar: localStorage no existe al compilar en el servidor.
+  const [perfilNombre, setPerfilNombre] = useState("");
+  const [miNombre, setMiNombre] = useState<string | null>(null);
+  const [miPara, setMiPara] = useState(PARA_YO);
+  useEffect(() => {
+    try { setPerfilNombre((JSON.parse(localStorage.getItem("cf_perfil") ?? "null") as { nombre?: string } | null)?.nombre?.trim() ?? ""); } catch { /* sin perfil */ }
+    setMiNombre(miNombreEnEsteMovil());
+    setMiPara(paraMio(getSesion()?.miNombre));
+  }, []);
+  const cuidada = nombreCuidada(perfilNombre);
+  const dueno = (m: Medicacion) => duenoDe(m.para, miNombre);
 
   const hoyStr = fechaLocal();
 
-  const abrirNuevo = () => {
+  const abrirNuevo = (paraInicial: string = PARA_CUIDADA) => {
     setEditandoId(null);
     setMedOriginal(null);
+    setPara(paraInicial);
     setNombre(""); setHoras(["08:00"]); setDosis("");
     setDuracionIdx(2); setFechaFinCustom(""); setAviso("");
     setModalAbierto(true);
@@ -93,6 +173,7 @@ export function MedicacionSection({ abierta, onAlternar, onUrgente }: PropsPlega
   const abrirEdicion = (med: Medicacion) => {
     setEditandoId(med.id);
     setMedOriginal(med);
+    setPara(med.para ?? PARA_CUIDADA);
     setNombre(med.nombre);
     setHoras([...med.horas]);
     setDosis(med.dosis);
@@ -155,7 +236,7 @@ export function MedicacionSection({ abierta, onAlternar, onUrgente }: PropsPlega
       // Al editar se conserva la fecha de inicio: si no, el historial anterior desaparecería
       const datos = {
         nombre: nombre.trim(), horas: horasOrdenadas, dosis: dosis.trim(),
-        fechaInicio: medOriginal.fechaInicio, fechaFin, tomasInfo: actual.tomasInfo,
+        fechaInicio: medOriginal.fechaInicio, fechaFin, tomasInfo: actual.tomasInfo, para,
       };
       if (cambiaPauta) {
         // Cambian las horas de un medicamento que ya venía de antes: la pauta antigua se cierra (su historial
@@ -180,7 +261,7 @@ export function MedicacionSection({ abierta, onAlternar, onUrgente }: PropsPlega
         ok = await editar(editandoId, datos);
       }
     } else {
-      ok = (await agregar({ nombre: nombre.trim(), horas: horasOrdenadas, dosis: dosis.trim(), fechaInicio: hoyStr, fechaFin })) !== null;
+      ok = (await agregar({ nombre: nombre.trim(), horas: horasOrdenadas, dosis: dosis.trim(), fechaInicio: hoyStr, fechaFin, para })) !== null;
     }
     setGuardando(false);
     if (!ok) { setAviso("No se ha podido guardar. Comprueba la conexión e inténtalo de nuevo."); return; }
@@ -203,6 +284,25 @@ export function MedicacionSection({ abierta, onAlternar, onUrgente }: PropsPlega
   // se ven en rojo para marcarlas, pero no abren la tarjeta sola
   useAvisarUrgente(sinMarcar.some((t) => t.med.fechaInicio < hoyStr), onUrgente);
 
+  // ¿Hay pastillas de más de una persona (o solo las mías)? Entonces Hoy las separa en bloques.
+  // Si todo es de la persona cuidada, la tarjeta se queda exactamente como antes.
+  const conBloques = medicacionesRecientes.some((m) => dueno(m) !== PARA_CUIDADA);
+  const bloques = ordenDuenos(visibles.map(dueno)).map((d) => ({
+    dueno: d, meds: [...pendientes, ...completadas].filter((m) => dueno(m) === d),
+  }));
+  // «(Carmen)», «(tuya)» detrás del nombre del medicamento en el resumen, solo si hay bloques
+  const deQuien = (m: Medicacion) => {
+    if (!conBloques) return "";
+    const d = dueno(m);
+    return d === PARA_YO ? " (tuya)" : ` (${nombreCorto(d, cuidada)})`;
+  };
+  // Textos de cada toma: «Dar / Dada» para la persona cuidada y «Tomar / Tomada» para las mías,
+  // para que no se confunda quién se la toma. Sin bloques, los de siempre.
+  const textosToma = (d: string) => !conBloques ? { hecha: "Tomado", falta: "Pendiente" }
+    : d === PARA_CUIDADA ? { hecha: "Dada", falta: "Dar" }
+    : d === PARA_YO ? { hecha: "Tomada", falta: "Tomar" }
+    : { hecha: "Tomada", falta: "Pendiente" };
+
   let resumen: string;
   let tono: TonoResumen = "normal";
   if (tomas.length === 0) {
@@ -211,17 +311,31 @@ export function MedicacionSection({ abierta, onAlternar, onUrgente }: PropsPlega
     // Con una sola se dice cuál («Omeprazol de las 10:10»); con varias, cuántas y a qué horas
     const horasSin = Array.from(new Set(sinMarcar.map((t) => t.hora))).slice(0, 2).join(" y ");
     const cuales = sinMarcar.length === 1
-      ? `${sinMarcar[0].med.nombre} de las ${sinMarcar[0].hora} sin marcar`
+      ? `${sinMarcar[0].med.nombre}${deQuien(sinMarcar[0].med)} de las ${sinMarcar[0].hora} sin marcar`
       : `${sinMarcar.length} tomas sin marcar (${horasSin}${sinMarcar.length > 2 ? "…" : ""})`;
-    resumen = tomas.length === 1 ? `⚠ ${cuales}` : `⚠ ${cuales} · ${hechas} de ${tomas.length} hechas`;
+    // Con bloques y varias sin marcar, de quién son: «1 de Carmen y 1 tuya»
+    const deQuienes = conBloques && sinMarcar.length > 1
+      ? `: ${ordenDuenos(sinMarcar.map((t) => dueno(t.med))).map((d) => {
+          const n = sinMarcar.filter((t) => dueno(t.med) === d).length;
+          return d === PARA_YO ? `${n} tuya${n > 1 ? "s" : ""}` : `${n} de ${nombreCorto(d, cuidada)}`;
+        }).join(" y ")}` : "";
+    resumen = tomas.length === 1 ? `⚠ ${cuales}` : `⚠ ${cuales}${deQuienes} · ${hechas} de ${tomas.length} hechas`;
     tono = "aviso";
   } else if (porHacer.length === 0) {
     resumen = tomas.length === 1 ? "✓ La toma de hoy ya está hecha" : `✓ Todas las tomas de hoy hechas (${hechas} de ${tomas.length})`;
     tono = "hecho";
   } else if (tomas.length === 1 && proxima) {
-    resumen = `Hoy: ${proxima.med.nombre} a las ${proxima.hora}`;
+    resumen = `Hoy: ${proxima.med.nombre}${deQuien(proxima.med)} a las ${proxima.hora}`;
+  } else if (conBloques && bloques.length > 1) {
+    // «Carmen 2 de 3 · Tú 1 de 2 · próxima 14:00 Sintrom (Carmen)»
+    const partes = bloques.map((b) => {
+      const t = tomas.filter((x) => dueno(x.med) === b.dueno);
+      // Con las palabras de los botones: «dadas» a la persona cuidada, «tomadas» las mías y las de otros
+      return `${nombreCorto(b.dueno, cuidada)}: ${t.filter((x) => x.hecha).length} de ${t.length} ${b.dueno === PARA_CUIDADA ? "dadas" : "tomadas"}`;
+    }).join(" · ");
+    resumen = `${partes}${proxima ? ` · próxima ${proxima.hora} ${proxima.med.nombre}` : ""}`;
   } else {
-    resumen = `${hechas} de ${tomas.length} tomas hechas${proxima ? ` · próxima ${proxima.hora} ${proxima.med.nombre}` : ""}`;
+    resumen = `${hechas} de ${tomas.length} tomas hechas${proxima ? ` · próxima ${proxima.hora} ${proxima.med.nombre}${deQuien(proxima.med)}` : ""}`;
   }
 
   return (
@@ -233,7 +347,7 @@ export function MedicacionSection({ abierta, onAlternar, onUrgente }: PropsPlega
         tono={tono}
         abierta={abierta}
         onAlternar={onAlternar}
-        accion={<BotonAnadir color="sky" onClick={abrirNuevo} etiqueta="Añadir medicamento" />}
+        accion={<BotonAnadir color="sky" onClick={() => abrirNuevo()} etiqueta="Añadir medicamento" />}
       />
 
       {abierta && (medicaciones.length === 0 ? (
@@ -247,8 +361,27 @@ export function MedicacionSection({ abierta, onAlternar, onUrgente }: PropsPlega
         </Card>
       ) : (
         <div className="space-y-3">
-          {[...pendientes, ...completadas].map((med) => {
+          {bloques.map((b) => (
+            <div key={b.dueno || "__cuidada__"} className={cn(conBloques && "rounded-2xl border p-2 space-y-2", conBloques && COLOR_BLOQUE(b.dueno))}>
+              {conBloques && (
+                <div className="flex items-center justify-between gap-2 pl-1">
+                  <h3 className="text-sm font-bold uppercase tracking-wide text-gray-700">{tituloBloque(b.dueno, cuidada)}</h3>
+                  {/* Añadir desde el bloque ya viene con su persona marcada */}
+                  {(b.dueno === PARA_CUIDADA || b.dueno === PARA_YO) && (
+                    <button
+                      onClick={() => abrirNuevo(b.dueno === PARA_YO ? miPara : PARA_CUIDADA)}
+                      className="min-h-[44px] px-2 flex items-center gap-1 text-sm font-medium text-sky-700 hover:text-sky-800"
+                      aria-label={b.dueno === PARA_YO ? "Añadir una pastilla mía" : `Añadir una pastilla de ${cuidada}`}
+                    >
+                      <Plus size={16} /> Añadir
+                    </button>
+                  )}
+                </div>
+              )}
+              <div className="space-y-3">
+          {b.meds.map((med) => {
             const todas = todasTomadas(med);
+            const txt = textosToma(dueno(med));
             const restantes = diasRestantes(med.fechaFin);
             return (
               <Card key={med.id} className={cn(todas && "opacity-60")}>
@@ -263,7 +396,7 @@ export function MedicacionSection({ abierta, onAlternar, onUrgente }: PropsPlega
                         <span className="text-sm text-gray-500">{med.dosis}</span>
                       )}
                       {restantes > 0 && (
-                        <span className="inline-flex items-center gap-1 text-xs text-sage-600 bg-sage-50 px-2 py-0.5 rounded-full">
+                        <span className="inline-flex items-center gap-1 whitespace-nowrap text-xs text-sage-600 bg-sage-50 px-2 py-0.5 rounded-full">
                           <CalendarRange size={11} />
                           {restantes === 1 ? "último día" : `${restantes} días más`}
                         </span>
@@ -348,7 +481,10 @@ export function MedicacionSection({ abierta, onAlternar, onUrgente }: PropsPlega
                         <Clock size={14} className="text-gray-400 flex-shrink-0" />
                         <span className="font-medium text-base">{hora}</span>
                         <span className={cn("ml-auto text-right leading-tight", tomada ? "text-sage-600" : atrasada ? "text-red-700 font-semibold" : "text-gray-400")}>
-                          <span className="block text-sm">{tomada ? "Tomado" : atrasada ? "⚠ Sin marcar" : "Pendiente"}</span>
+                          {/* «Dar» / «Tomar» con aspecto de botón: toda la fila se puede tocar */}
+                          <span className={cn("block text-sm", conBloques && !tomada && !atrasada && "px-3 py-1 rounded-lg border border-sage-400 bg-white text-sage-800 font-semibold")}>
+                            {tomada ? (conBloques ? `✓ ${txt.hecha}` : txt.hecha) : atrasada ? "⚠ Sin marcar" : txt.falta}
+                          </span>
                           {tomada && textoToma(med.tomasInfo?.[`${hoyStr}_${hora}`], hoyStr) && (
                             <span className="block text-xs">{textoToma(med.tomasInfo?.[`${hoyStr}_${hora}`], hoyStr)}</span>
                           )}
@@ -360,6 +496,9 @@ export function MedicacionSection({ abierta, onAlternar, onUrgente }: PropsPlega
               </Card>
             );
           })}
+              </div>
+            </div>
+          ))}
           {/* ── Panel de corrección de días anteriores ── */}
           {medicacionesRecientes.length > 0 && (
             <div className="pt-1">
@@ -410,7 +549,7 @@ export function MedicacionSection({ abierta, onAlternar, onUrgente }: PropsPlega
                                   )}>
                                     {tomada && <Check size={12} strokeWidth={3} />}
                                   </span>
-                                  <span className="flex-1 font-medium">{med.nombre}</span>
+                                  <span className="flex-1 font-medium">{med.nombre}{deQuien(med)}</span>
                                   <span className="text-gray-400 flex-shrink-0">{hora}</span>
                                   <span className={cn("text-xs flex-shrink-0 text-right leading-tight", tomada ? "text-sage-600" : "text-gray-400")}>
                                     <span className="block">{tomada ? "Tomado" : "No marcado"}</span>
@@ -468,7 +607,7 @@ export function MedicacionSection({ abierta, onAlternar, onUrgente }: PropsPlega
                                   )}>
                                     {tomada && <Check size={12} strokeWidth={3} />}
                                   </span>
-                                  <span className="flex-1 font-medium">{med.nombre}</span>
+                                  <span className="flex-1 font-medium">{med.nombre}{deQuien(med)}</span>
                                   <span className="text-gray-400 flex-shrink-0">{hora}</span>
                                   <span className={cn("text-xs flex-shrink-0 text-right leading-tight", tomada ? "text-sage-600" : "text-gray-400")}>
                                     <span className="block">{tomada ? "Tomado" : "No marcado"}</span>
@@ -500,6 +639,14 @@ export function MedicacionSection({ abierta, onAlternar, onUrgente }: PropsPlega
         titulo={editandoId ? "Editar medicación" : "Añadir medicación"}
       >
         <div className="space-y-5">
+
+          {/* ¿Para quién es? (camino B): viene marcada la persona cuidada, o «Para mí» desde «Mis pastillas» */}
+          <ElegirPara
+            para={para} onPara={setPara} cuidada={cuidada} miPara={miPara} miNombre={miNombre}
+            texto="Se guardan aparte: en Hoy salen en su propio bloque y en el informe de cada uno."
+            textoGrupo="La familia del grupo también las ve y puede marcarlas."
+            original={medOriginal ? (medOriginal.para ?? PARA_CUIDADA) : undefined}
+          />
 
           {/* Nombre */}
           <div>

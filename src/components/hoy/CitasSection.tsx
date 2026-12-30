@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { MapPin, Check, Clock, CalendarPlus } from "lucide-react";
 import { BotonOpciones, BotonOpcion, PanelOpciones } from "@/components/ui/Opciones";
@@ -15,6 +15,9 @@ import { BotonAnadir } from "@/components/ui/BotonAnadir";
 import { Modal } from "@/components/ui/Modal";
 import { cn, formatearFechaCorta, diasHasta } from "@/lib/utils";
 import { CabeceraPlegable, useAvisarUrgente, type PropsPlegable, type TonoResumen } from "@/components/hoy/CabeceraPlegable";
+import { ElegirPara } from "@/components/hoy/MedicacionSection";
+import { getSesion } from "@/hooks/useGrupo";
+import { PARA_CUIDADA, PARA_YO, paraMio, miNombreEnEsteMovil, nombreCuidada, etiquetaDueno } from "@/lib/paraQuien";
 
 const DIAS_SEMANA = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
 const MESES_CORTOS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
@@ -51,13 +54,26 @@ export function CitasSection({ abierta, onAlternar, onUrgente }: PropsPlegable) 
   const [modalAbierto, setModalAbierto] = useState(false);
   const [editandoId, setEditandoId] = useState<string | null>(null);
   const [opcionesDe, setOpcionesDe] = useState<string | null>(null);
-  const FORM_VACIO: Omit<Cita, "id"> = { tipo: "medico", titulo: "", fecha: "", hora: "10:00", lugar: "", notas: "" };
+  const FORM_VACIO: Omit<Cita, "id"> = { tipo: "medico", titulo: "", fecha: "", hora: "10:00", lugar: "", notas: "", para: PARA_CUIDADA };
   const [form, setForm] = useState<Omit<Cita, "id">>(FORM_VACIO);
+
+  // De quién es cada cita (camino B): las propias llevan la etiqueta «Tuya» (en grupo, «De Pepe» en los otros móviles)
+  const [perfilNombre, setPerfilNombre] = useState("");
+  const [miNombre, setMiNombre] = useState<string | null>(null);
+  const [miPara, setMiPara] = useState(PARA_YO);
+  useEffect(() => {
+    try { setPerfilNombre((JSON.parse(localStorage.getItem("cf_perfil") ?? "null") as { nombre?: string } | null)?.nombre?.trim() ?? ""); } catch { /* sin perfil */ }
+    setMiNombre(miNombreEnEsteMovil());
+    setMiPara(paraMio(getSesion()?.miNombre));
+  }, []);
+  const etiqueta = (c: Cita) => etiquetaDueno(c.para, miNombre);
+  // « (tuya)», « (de Pepe)»: solo la primera letra en minúscula
+  const entreParentesis = (e: string) => e ? ` (${e[0].toLowerCase()}${e.slice(1)})` : "";
 
   const abrirNueva = () => { setEditandoId(null); setForm(FORM_VACIO); setFaltan(null); setModalAbierto(true); };
   const abrirEdicion = (c: Cita) => {
     setEditandoId(c.id);
-    setForm({ tipo: c.tipo, titulo: c.titulo, fecha: c.fecha, hora: c.hora, lugar: c.lugar ?? "", notas: c.notas ?? "" });
+    setForm({ tipo: c.tipo, titulo: c.titulo, fecha: c.fecha, hora: c.hora, lugar: c.lugar ?? "", notas: c.notas ?? "", para: c.para ?? PARA_CUIDADA });
     setFaltan(null);
     setModalAbierto(true);
   };
@@ -99,10 +115,10 @@ export function CitasSection({ abierta, onAlternar, onUrgente }: PropsPlegable) 
   let tono: TonoResumen = "normal";
   if (citasHoy.length > 0) {
     const c = [...citasHoy].sort((a, b) => a.hora.localeCompare(b.hora))[0];
-    resumen = `HOY ${c.hora} · ${c.titulo}${citasHoy.length > 1 ? ` (y ${citasHoy.length - 1} más)` : ""}`;
+    resumen = `HOY ${c.hora} · ${c.titulo}${entreParentesis(etiqueta(c))}${citasHoy.length > 1 ? ` (y ${citasHoy.length - 1} más)` : ""}`;
     tono = "aviso";
   } else if (siguiente) {
-    resumen = `Próxima: ${etiquetaProxima(siguiente.fecha)}, ${siguiente.hora} · ${siguiente.titulo}${colaPasadas}`;
+    resumen = `Próxima: ${etiquetaProxima(siguiente.fecha)}, ${siguiente.hora} · ${siguiente.titulo}${entreParentesis(etiqueta(siguiente))}${colaPasadas}`;
   } else {
     resumen = `Sin citas próximas${colaPasadas}`;
   }
@@ -129,7 +145,7 @@ export function CitasSection({ abierta, onAlternar, onUrgente }: PropsPlegable) 
             </p>
             {citasHoy.map((c) => (
               <div key={c.id}>
-                <p className="font-semibold text-gray-800 text-base">{c.titulo}</p>
+                <p className="font-semibold text-gray-800 text-base">{c.titulo}{entreParentesis(etiqueta(c))}</p>
                 <p className="text-sm text-gray-600">
                   {c.hora}{c.lugar ? ` · ${c.lugar}` : ""}
                 </p>
@@ -200,6 +216,9 @@ export function CitasSection({ abierta, onAlternar, onUrgente }: PropsPlegable) 
                 {/* Contenido */}
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-1.5 mb-0.5 flex-wrap">
+                    {etiqueta(cita) && (
+                      <span className="text-xs px-2 py-0.5 rounded-full font-semibold bg-sky-100 text-sky-800">{etiqueta(cita)}</span>
+                    )}
                     <span className={cn("text-xs px-2 py-0.5 rounded-full font-medium", COLORES_TIPO[cita.tipo])}>
                       {TIPOS.find((t) => t.valor === cita.tipo)?.etiqueta}
                     </span>
@@ -300,6 +319,13 @@ export function CitasSection({ abierta, onAlternar, onUrgente }: PropsPlegable) 
 
       <Modal abierto={modalAbierto} onCerrar={cerrarModal} titulo={editandoId ? "Editar cita" : "Añadir cita"}>
         <div className="space-y-4">
+          <ElegirPara
+            para={form.para ?? PARA_CUIDADA} onPara={(p) => setForm((f) => ({ ...f, para: p }))}
+            cuidada={nombreCuidada(perfilNombre)} miPara={miPara} miNombre={miNombre}
+            texto="Sale con la etiqueta «Tuya» y en tu informe, no en el de la persona que cuidas."
+            textoGrupo="La familia del grupo también la ve."
+            original={editandoId ? (citas.find((c) => c.id === editandoId)?.para ?? PARA_CUIDADA) : undefined}
+          />
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Tipo</label>
             <div className="grid grid-cols-4 gap-2">

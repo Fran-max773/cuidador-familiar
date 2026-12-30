@@ -26,6 +26,7 @@ export function fromDb(r: any): Medicacion {
     fechaFin: r.fecha_fin,
     completadasEn: r.completadas_en ?? [],
     tomasInfo: r.tomas_info ?? {},
+    para: r.para ?? "",
   };
 }
 
@@ -176,6 +177,8 @@ export function useMedicacion() {
       nombre: datos.nombre, horas: datos.horas, dosis: datos.dosis,
       fecha_inicio: datos.fechaInicio, fecha_fin: datos.fechaFin,
       completadas_en: completadas,
+      // Solo si no es de la persona cuidada: así, sin la columna en Supabase, lo de siempre sigue guardándose
+      ...(datos.para ? { para: datos.para } : {}),
       ...(Object.keys(info).length ? { tomas_info: info } : {}),
     }).select().single();
     if (error) { console.error("Error al añadir medicación:", error); return null; }
@@ -186,6 +189,7 @@ export function useMedicacion() {
   // Devuelve true si se guardó. No toca las tomas (completadasEn/tomasInfo): otro familiar puede haber
   // marcado alguna mientras se editaba, y una copia vieja las pisaría.
   const editar = async (id: string, datos: Omit<Medicacion, "id" | "completadasEn">): Promise<boolean> => {
+    const cambiaDueno = (medicacionesRemoto.find((m) => m.id === id)?.para ?? "") !== (datos.para ?? "");
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const { tomasInfo: _t, completadasEn: _c, id: _i, ...cambios } = datos as typeof datos & { completadasEn?: unknown; id?: unknown };
     if (!sesion) {
@@ -197,6 +201,8 @@ export function useMedicacion() {
     const { error } = await supabase.from("medicaciones").update({
       nombre: datos.nombre, horas: datos.horas, dosis: datos.dosis,
       fecha_inicio: datos.fechaInicio, fecha_fin: datos.fechaFin,
+      // Solo si cambia de dueño o no es de la persona cuidada (mismo motivo que al añadir)
+      ...(datos.para !== undefined && (datos.para || cambiaDueno) ? { para: datos.para } : {}),
     }).eq("id", id).eq("grupo_id", sesion.grupoId);
     if (error) { console.error("Error al editar medicación:", error); return false; }
     setMedicacionesRemoto((prev) =>

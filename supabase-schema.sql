@@ -173,3 +173,10 @@ DO $$ BEGIN
   ALTER PUBLICATION supabase_realtime ADD TABLE incidencias;
 EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 -- IMPORTANTE: ejecutar ANTES de publicar el código (crear grupo ya manda serie_id en las tareas)
+
+-- ── Migración 2026-12-30: camino B, medicación y citas por persona ──────────────
+-- «para» = de quién es: '' = la persona cuidada (todo lo que ya había queda así),
+-- nombre del miembro del grupo = sus pastillas o citas propias.
+-- Se puede ejecutar dos veces sin error. Ejecutar ANTES de publicar el código.
+ALTER TABLE medicaciones ADD COLUMN IF NOT EXISTS para text NOT NULL DEFAULT '';
+ALTER TABLE citas ADD COLUMN IF NOT EXISTS para text NOT NULL DEFAULT '';

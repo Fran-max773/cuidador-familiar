@@ -7,7 +7,15 @@ import { fromDb as tareaFromDb, repetidaFromDb } from "@/hooks/useTareas";
 import { fromDb as citaFromDb } from "@/hooks/useCitas";
 import { fromDb as medicionFromDb } from "@/hooks/useMediciones";
 import { fromDb as incidenciaFromDb } from "@/hooks/useIncidencias";
-import type { Medicacion, Tarea } from "@/types";
+import { getSesionGuardada } from "@/hooks/useGrupo";
+import { CLAVE_YO } from "@/lib/personasMedicion";
+import type { Cita, Medicacion, Tarea } from "@/types";
+
+// Lo apuntado «para mí» en el grupo lleva mi nombre: en el dispositivo pasa a "__yo__", que no depende del nombre
+// (si luego creo otro grupo con otro nombre, sigue siendo mío; revisión de código 30-dic)
+function paraLocal<T extends { para?: string }>(x: T, miNombre: string | null): T {
+  return miNombre && x.para === miNombre ? { ...x, para: CLAVE_YO } : x;
+}
 
 export interface ResumenRecuperacion {
   medicaciones: number; tareas: number; citas: number; mediciones: number;
@@ -59,7 +67,8 @@ export async function recuperarDatosDelGrupo(grupoId: string): Promise<ResumenRe
   ]);
 
   // Medicación: si ya existe en el dispositivo, se suman las tomas de ambos lados
-  const medsRemotas = meds.map(medFromDb);
+  const miNombre = getSesionGuardada()?.miNombre ?? null;
+  const medsRemotas = meds.map(medFromDb).map((m) => paraLocal(m, miNombre));
   const medsLocales = leer<Medicacion>("cf_medicaciones");
   const porId = new Map(medsLocales.map((m) => [m.id, m]));
   for (const r of medsRemotas) {
@@ -80,7 +89,7 @@ export async function recuperarDatosDelGrupo(grupoId: string): Promise<ResumenRe
   return {
     medicaciones: medsRemotas.length,
     tareas: combinar("cf_tareas", sinRepetidaDuplicada(tareas.map(tareaFromDb))),
-    citas: combinar("cf_citas", citas.map(citaFromDb)),
+    citas: combinar("cf_citas", citas.map(citaFromDb).map((c: Cita) => paraLocal(c, miNombre))),
     mediciones: combinar("cf_mediciones", mediciones.map(medicionFromDb)),
   };
 }

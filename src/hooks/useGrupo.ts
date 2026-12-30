@@ -3,6 +3,15 @@ import { useState, useEffect } from "react";
 import { supabase } from "@/lib/supabase";
 import type { Medicacion, Tarea, TareaRepetida, Cita, Medicion, PerfilFamiliar, Incidencia } from "@/types";
 import { GRUPOS_DISPONIBLES } from "@/lib/grupoConfig";
+import { CLAVE_YO } from "@/lib/personasMedicion";
+
+// «Para mí» sin grupo ("__yo__") pasa a ser el nombre de quien crea el grupo; "" (persona cuidada) se queda igual.
+// Solo se manda si en la lista hay algo propio (así, sin la columna en Supabase, se sigue subiendo lo de siempre),
+// y entonces en TODAS las filas: en un insert de varias filas, una clave que falta en alguna puede llegar como
+// null y la columna es NOT NULL, y el insert entero fallaría (como el grupo vacío del 27-nov).
+// nombreAnterior: mi nombre en un grupo anterior (lo traído con «Traer mis datos» antes de este arreglo lo lleva)
+const paraAlSubir = (para: string | undefined, miNombre: string, hayPropias: boolean, nombreAnterior: string | null) =>
+  !hayPropias ? {} : { para: !para ? "" : para === CLAVE_YO || (nombreAnterior && para === nombreAnterior) ? miNombre : para };
 
 export interface SesionGrupo {
   grupoId: string;
@@ -44,6 +53,7 @@ function generarCodigo(): string {
 // en Supabase y el insert entero fallaba por duplicado (incidente 27-nov-2026: grupo creado vacío).
 // Los datos del dispositivo no se tocan (salvo las mediciones del familiar, que se quitan para no duplicarlas).
 async function migrarDatosLocales(grupoId: string, miNombre: string) {
+  const nombreAnterior = getSesionGuardada()?.miNombre ?? null;
   const nuevoId = () => crypto.randomUUID();
   const fallo = (tabla: string, error: unknown) => { if (error) console.error(`No se pudo subir ${tabla} al grupo:`, error); };
   try {
@@ -59,6 +69,7 @@ async function migrarDatosLocales(grupoId: string, miNombre: string) {
           fecha_inicio: m.fechaInicio,
           fecha_fin: m.fechaFin,
           completadas_en: m.completadasEn,
+          ...paraAlSubir(m.para, miNombre, meds.some((x) => !!x.para), nombreAnterior),
           // Las tomas marcadas en este dispositivo las marcó quien crea el grupo
           tomas_info: Object.fromEntries(Object.entries(m.tomasInfo ?? {})
             .map(([k, v]) => [k, { ...v, por: v.por || miNombre }])),
@@ -142,6 +153,7 @@ async function migrarDatosLocales(grupoId: string, miNombre: string) {
           lugar: c.lugar ?? "",
           notas: c.notas ?? "",
           realizada: !!c.realizada,
+          ...paraAlSubir(c.para, miNombre, citas.some((x) => !!x.para), nombreAnterior),
         }))
       );
       fallo("citas", error);
@@ -300,6 +312,9 @@ export function useGrupo() {
         supabase.from("tareas").update({ creada_por: nuevo }).eq("grupo_id", g).eq("creada_por", viejo),
         supabase.from("mediciones").update({ persona: nuevo }).eq("grupo_id", g).eq("persona", viejo),
         supabase.from("mediciones").update({ registrada_por: nuevo }).eq("grupo_id", g).eq("registrada_por", viejo),
+        // Pastillas y citas propias (camino B, 30-dic): si la columna aún no existe, no pasa nada
+        supabase.from("medicaciones").update({ para: nuevo }).eq("grupo_id", g).eq("para", viejo),
+        supabase.from("citas").update({ para: nuevo }).eq("grupo_id", g).eq("para", viejo),
       ]);
 
       // Quién marcó cada toma de medicación (va dentro de tomas_info, por medicamento)
@@ -320,6 +335,14 @@ export function useGrupo() {
           locales.map((m) => (m.persona === viejo ? { ...m, persona: nuevo } : m))
         ));
       } catch { /* sin mediciones locales */ }
+      // Pastillas y citas propias guardadas en el dispositivo con el nombre antiguo (grupos en pausa)
+      for (const clave of ["cf_medicaciones", "cf_citas"]) {
+        try {
+          const lista: { para?: string }[] = JSON.parse(localStorage.getItem(clave) ?? "[]");
+          if (lista.some((x) => x.para === viejo))
+            localStorage.setItem(clave, JSON.stringify(lista.map((x) => (x.para === viejo ? { ...x, para: nuevo } : x))));
+        } catch { /* sin datos locales */ }
+      }
 
       const s: SesionGrupo = { ...actual, miNombre: nuevo };
       setSesion(s);

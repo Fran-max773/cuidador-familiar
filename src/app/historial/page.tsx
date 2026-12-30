@@ -13,6 +13,7 @@ import { ModalMedicion } from "@/components/mediciones/ModalMedicion";
 import { MarcaAviso } from "@/components/mediciones/MarcaAviso";
 import { usePersonasMediciones } from "@/hooks/usePersonasMediciones";
 import { claveDe } from "@/lib/personasMedicion";
+import { sufijoDueno, miNombreEnEsteMovil } from "@/lib/paraQuien";
 import type { Medicacion, Tarea, Cita, Medicion } from "@/types";
 
 // ── Tipos ─────────────────────────────────────────────────────────────────────
@@ -134,13 +135,13 @@ function ConfirmacionInline({ texto, onSi, onNo }: { texto: string; onSi: () => 
 const fromDbCita = (r: any): Cita => ({
   id: r.id, tipo: r.tipo, titulo: r.titulo, fecha: r.fecha,
   hora: r.hora, lugar: r.lugar ?? "", notas: r.notas ?? "",
-  realizada: r.realizada ?? false,
+  realizada: r.realizada ?? false, para: r.para ?? "",
 });
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const fromDbMed = (r: any): Medicacion => ({
   id: r.id, nombre: r.nombre, horas: r.horas ?? [], dosis: r.dosis ?? "",
   fechaInicio: r.fecha_inicio, fechaFin: r.fecha_fin, completadasEn: r.completadas_en ?? [],
-  tomasInfo: r.tomas_info ?? {},
+  tomasInfo: r.tomas_info ?? {}, para: r.para ?? "",
 });
 
 // ── Sección Medicación ────────────────────────────────────────────────────────
@@ -271,7 +272,7 @@ function TarjetaMedicamento({ resumen, abiertoInicial, onToggleToma }: {
       >
         <div className="flex-1 min-w-0">
           <p className="font-bold text-gray-800 truncate">
-            {med.nombre}{med.dosis ? ` — ${med.dosis}` : ""}
+            {med.nombre}{sufijoDueno(med.para, miNombreEnEsteMovil())}{med.dosis ? ` — ${med.dosis}` : ""}
           </p>
           <p className="text-xs text-gray-500">
             Horario: {med.horas.join(", ")} · {tomadas}/{esperadas} tomas
@@ -592,7 +593,7 @@ function FilaCitaHistorial({ c, hoy, acciones, grande }: { c: Cita; hoy: string;
               <span className="text-xs px-2 py-0.5 rounded-full font-semibold bg-sky-100 text-sky-700">Próxima</span>
             )}
           </div>
-          <p className="font-medium text-gray-800">{c.titulo}</p>
+          <p className="font-medium text-gray-800">{c.titulo}{sufijoDueno(c.para, miNombreEnEsteMovil())}</p>
           <p className={cn("text-gray-600", grande ? "text-base" : "text-xs")}>{c.hora}{c.lugar ? ` · ${c.lugar}` : ""}</p>
           {c.notas && <p className={cn("text-gray-500 italic mt-0.5", grande ? "text-base" : "text-xs")}>{c.notas}</p>}
         </div>
@@ -907,7 +908,7 @@ function CalendarioMedicacion({ meds, calDesde, calHasta, titulo }: { meds: Medi
       {getMesesEnRango(calDesde, calHasta).map(({ año, mes }) => (
         <CalendarioMes key={`${año}-${mes}`} año={año} mes={mes} titulo={titulo}
           leyenda={meds.map((m) => (
-            <span key={m.id} className="bg-purple-100 text-purple-700 px-1 py-px rounded">{m.nombre}</span>
+            <span key={m.id} className="bg-purple-100 text-purple-700 px-1 py-px rounded">{m.nombre}{sufijoDueno(m.para, miNombreEnEsteMovil())}</span>
           ))}
           renderDia={(fecha) => {
             if (fecha > hoy) return null;
@@ -1174,7 +1175,7 @@ function TomasDelDia({ med, fecha, onToggleToma }: { med: Medicacion; fecha: str
   const tomaSet = new Set(med.completadasEn);
   return (
     <div className="space-y-2">
-      <p className="text-[17px] font-semibold text-gray-800">{med.nombre}{med.dosis ? ` — ${med.dosis}` : ""}</p>
+      <p className="text-[17px] font-semibold text-gray-800">{med.nombre}{sufijoDueno(med.para, miNombreEnEsteMovil())}{med.dosis ? ` — ${med.dosis}` : ""}</p>
       <div className="flex gap-2 flex-wrap">
         {med.horas.map((hora) => {
           const clave = `${fecha}_${hora}`;

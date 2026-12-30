@@ -19,6 +19,7 @@ import { useRangosMedicion } from "@/hooks/useRangosMedicion";
 import { useMiembros } from "@/hooks/useMiembros";
 import { PestanasPersona } from "@/components/mediciones/PestanasPersona";
 import { elegirPersonas, pestanaDe, nombresOtros, claveDe, CLAVE_CUIDADA, CLAVE_YO, type Pestana } from "@/lib/personasMedicion";
+import { duenoDe, miNombreEnEsteMovil, PARA_CUIDADA, PARA_YO } from "@/lib/paraQuien";
 import type { Cita, Medicacion, PerfilFamiliar, Tarea } from "@/types";
 
 // Informe para la cita (tanda 3, 28-dic-2026): una o dos hojas A4 para llevar al médico
@@ -64,7 +65,7 @@ function FilaGrupo({ texto }: { texto: string }) {
   return <tr><td colSpan={3} className="pt-2 pb-0.5 text-xs font-semibold text-gray-700 uppercase tracking-wide">{texto}</td></tr>;
 }
 
-function FilaToma({ r, desde }: { r: ResumenTomas; desde: string }) {
+function FilaToma({ r, desde, propias }: { r: ResumenTomas; desde: string; propias?: boolean }) {
   return (
     <tr className="border-t border-gray-200 align-top">
       <td className="py-1.5 pr-2">
@@ -75,7 +76,7 @@ function FilaToma({ r, desde }: { r: ResumenTomas; desde: string }) {
       <td className="py-1.5 pr-2">{r.med.dosis}{r.med.dosis ? " · " : ""}{r.med.horas.join(", ")}</td>
       <td className="py-1.5">
         {r.esperadas === 0 ? "—" : `${r.marcadas} de ${r.esperadas}`}
-        {pocasMarcadas(r) && <span className="block text-xs text-gray-600">Puede que se dieran sin marcar</span>}
+        {pocasMarcadas(r) && <span className="block text-xs text-gray-600">{propias ? "Puede que se tomaran sin marcar" : "Puede que se dieran sin marcar"}</span>}
       </td>
     </tr>
   );
@@ -85,8 +86,9 @@ export default function InformePage() {
   const [sesion] = useState(getSesion);
   const hoy = fechaLocal();
   const [perfil, setPerfil] = useState<Partial<PerfilFamiliar> | null>(null);
-  const [meds, setMeds] = useState<Medicacion[]>([]);
-  const [citas, setCitas] = useState<Cita[]>([]);
+  const [todasMeds, setMeds] = useState<Medicacion[]>([]);
+  const [todasCitas, setCitas] = useState<Cita[]>([]);
+  const [miNombre, setMiNombre] = useState<string | null>(null);
   const [tareas, setTareas] = useState<Tarea[]>([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
@@ -114,6 +116,7 @@ export default function InformePage() {
     const p = q.get("pestana");
     if (p === "yo" || p === "otros") setPestana(p);
     if (q.get("persona")) setOtro(q.get("persona"));
+    setMiNombre(miNombreEnEsteMovil());
   }, []);
 
   // Se carga todo una vez (medicación entera, citas y tareas de un año): el período se filtra en pantalla
@@ -143,7 +146,15 @@ export default function InformePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sesion?.grupoId]);
 
-  const citaElegida = citaId ? citas.find((c) => c.id === citaId) : undefined;
+  // Camino B: cada informe lleva solo las pastillas y citas de su dueño (la persona cuidada o yo).
+  // «Otros» solo tiene mediciones. Las de otro miembro del grupo salen en el informe de su móvil.
+  const duenoPestana = pestana === "cuidada" ? PARA_CUIDADA : pestana === "yo" ? PARA_YO : null;
+  const meds = todasMeds.filter((m) => duenoDe(m.para, miNombre) === duenoPestana);
+  const citas = todasCitas.filter((c) => duenoDe(c.para, miNombre) === duenoPestana);
+  const citaElegida = citaId ? todasCitas.find((c) => c.id === citaId) : undefined;
+  // Si se viene desde una cita propia («Preparar informe para esta cita»), se abre el informe de «Yo»
+  const citaEsMia = !!citaElegida && duenoDe(citaElegida.para, miNombre) === PARA_YO;
+  useEffect(() => { if (citaEsMia) setPestana("yo"); }, [citaEsMia]);
   // «Desde la última cita»: la última que se hizo (marcada como realizada); si no hay ninguna marcada,
   // la última anterior a hoy. Si se viene desde una cita, mejor una del mismo médico o lugar.
   const pasadas = [...citas].filter((c) => c.fecha < hoy).sort((a, b) => b.fecha.localeCompare(a.fecha));
@@ -151,7 +162,12 @@ export default function InformePage() {
   const delMismo = citaElegida ? hechas.find((c) => c.titulo.trim().toLowerCase() === citaElegida.titulo.trim().toLowerCase()) : undefined;
   const ultimaCita = delMismo ?? hechas[0] ?? pasadas[0];
   const personal = pestana !== "cuidada";
-  const periodoReal: Periodo = personal && periodo === "cita" ? "mes" : periodo;
+  // «Yo» tiene ya pastillas y citas (camino B); «Otros» sigue siendo solo mediciones
+  // En «Yo», solo si se ha apuntado algo «Para mí»: si no, el médico leería «No hay medicación apuntada»
+  // y podría creer que el cuidador no toma nada (revisión de código 30-dic). Entonces queda como antes.
+  const hayAlgoMio = todasMeds.some((m) => duenoDe(m.para, miNombre) === PARA_YO) || todasCitas.some((c) => duenoDe(c.para, miNombre) === PARA_YO);
+  const conMedicacion = pestana === "cuidada" || (pestana === "yo" && hayAlgoMio);
+  const periodoReal: Periodo = pestana === "otros" && periodo === "cita" ? "mes" : periodo;
   const desde = periodoReal === "mes" ? sumarDiasStr(hoy, -29)
     : periodo === "tres" ? sumarDiasStr(hoy, -89)
     : ultimaCita ? ultimaCita.fecha : sumarDiasStr(hoy, -29);
@@ -223,10 +239,14 @@ export default function InformePage() {
         </p>
         <div>
           <p className="text-sm font-medium text-gray-700 mb-2">¿De quién es el informe?</p>
-          <PestanasPersona personas={quien} pestana={pestana} onPestana={setPestana} otros={otros} otro={otroActivo} onOtro={setOtro} />
+          <PestanasPersona personas={quien} pestana={pestana} onPestana={setPestana} otros={otros} otro={otroActivo} onOtro={setOtro} enInforme />
           {personal && (
             <p className="text-sm text-gray-600 mt-2">
-              {pestana === "yo" ? "Tu informe" : "Este informe"} lleva solo las mediciones{pestana === "otros" && otroActivo ? ` de ${otroActivo}` : ""} y las preguntas. La medicación, el diario y las citas son de {quien.familiar} y salen en su informe.{pestana === "yo" ? " Tus pastillas, por ahora, no se apuntan en la app." : ""}
+              {pestana === "yo" && hayAlgoMio
+                ? `Tu informe lleva tus pastillas, tus citas, tus mediciones y tus preguntas (lo que apuntaste «Para mí»). El diario y las tareas son de ${quien.familiar} y salen en su informe.`
+                : pestana === "yo"
+                ? `Tu informe lleva tus mediciones y tus preguntas. Si apuntas tus pastillas o tus citas «Para mí», también saldrán aquí. La medicación, el diario y las citas de ${quien.familiar} salen en su informe.`
+                : `Este informe lleva solo las mediciones${otroActivo ? ` de ${otroActivo}` : ""} y las preguntas. La medicación, el diario y las citas son de ${quien.familiar} y salen en su informe.`}
             </p>
           )}
         </div>
@@ -242,19 +262,19 @@ export default function InformePage() {
           <div className="flex gap-2 flex-wrap">
             <Casilla activa={periodoReal === "mes"} onClick={() => setPeriodo("mes")}>Último mes</Casilla>
             <Casilla activa={periodoReal === "tres"} onClick={() => setPeriodo("tres")}>3 meses</Casilla>
-            {ultimaCita && !personal && (
+            {ultimaCita && conMedicacion && (
               <Casilla activa={periodoReal === "cita"} onClick={() => setPeriodo("cita")}>Desde la última cita ({fechaCorta(ultimaCita.fecha)})</Casilla>
             )}
           </div>
         </div>
-        {!personal && <div>
+        {conMedicacion && <div>
           <p className="text-sm font-medium text-gray-700 mb-2">¿Qué incluir?</p>
           <div className="flex gap-2 flex-wrap">
             <Casilla activa={incluir.medicacion} onClick={() => alternar("medicacion")}>Medicación</Casilla>
             <Casilla activa={incluir.mediciones} onClick={() => alternar("mediciones")}>Mediciones</Casilla>
-            <Casilla activa={incluir.diario} onClick={() => alternar("diario")}>Diario</Casilla>
+            {!personal && <Casilla activa={incluir.diario} onClick={() => alternar("diario")}>Diario</Casilla>}
             <Casilla activa={incluir.citas} onClick={() => alternar("citas")}>Citas</Casilla>
-            <Casilla activa={incluir.tareas} onClick={() => alternar("tareas")}>Tareas</Casilla>
+            {!personal && <Casilla activa={incluir.tareas} onClick={() => alternar("tareas")}>Tareas</Casilla>}
           </div>
         </div>}
         <label className="block text-sm font-medium text-gray-700">
@@ -290,10 +310,12 @@ export default function InformePage() {
           {/* div y no <header>: al imprimir, globals.css oculta todos los <header> (la cabecera de la app) */}
           <div>
             <h1 className="text-xl font-bold text-gray-900">
-              {personal ? (nombreHoja ? `Mediciones de ${nombreHoja}` : "Mis mediciones") : `Informe de cuidados${nombreFamiliar ? `: ${nombreFamiliar}` : ""}`}
+              {pestana === "yo" && hayAlgoMio ? (nombreHoja ? `Informe de ${nombreHoja}` : "Mi informe")
+                : personal ? (nombreHoja ? `Mediciones de ${nombreHoja}` : "Mis mediciones")
+                : `Informe de cuidados${nombreFamiliar ? `: ${nombreFamiliar}` : ""}`}
             </h1>
             <p className="text-gray-700 mt-1">Del {fechaLarga(desde)} al {fechaLarga(hoy)}</p>
-            {!personal && citaElegida && <p className="text-gray-700">Para la cita: {citaElegida.titulo}, {conDia(citaElegida.fecha).toLowerCase()} a las {citaElegida.hora}</p>}
+            {conMedicacion && citaElegida && <p className="text-gray-700">Para la cita: {citaElegida.titulo}, {conDia(citaElegida.fecha).toLowerCase()} a las {citaElegida.hora}</p>}
             {!personal && (perfil?.edad || perfil?.diagnostico || perfil?.alergias) && (
               <ul className="mt-2 space-y-0.5">
                 {perfil?.edad && <li><b>Edad:</b> {perfil.edad}</li>}
@@ -326,7 +348,7 @@ export default function InformePage() {
             </Apartado>
           )}
 
-          {!personal && incluir.medicacion && (
+          {conMedicacion && incluir.medicacion && (
             <Apartado titulo="Medicación">
               {tomas.length === 0 ? <p className="text-gray-600">No hay medicación apuntada en este período.</p> : (
                 <table className="w-full text-left border-collapse">
@@ -335,17 +357,19 @@ export default function InformePage() {
                   </thead>
                   <tbody>
                     {tomaAhora.length > 0 && yaNoToma.length > 0 && <FilaGrupo texto="Toma ahora" />}
-                    {tomaAhora.map((r) => <FilaToma key={r.med.id} r={r} desde={desde} />)}
+                    {tomaAhora.map((r) => <FilaToma key={r.med.id} r={r} desde={desde} propias={pestana === "yo"} />)}
                     {yaNoToma.length > 0 && <FilaGrupo texto="Ya no lo toma" />}
-                    {yaNoToma.map((r) => <FilaToma key={r.med.id} r={r} desde={desde} />)}
+                    {yaNoToma.map((r) => <FilaToma key={r.med.id} r={r} desde={desde} propias={pestana === "yo"} />)}
                   </tbody>
                 </table>
               )}
-              {tomas.length > 0 && <p className="text-xs text-gray-600 mt-1">Tomas que alguien marcó en la app como dadas, hasta ayer. Una toma sin marcar no quiere decir que no se diera.</p>}
+              {tomas.length > 0 && <p className="text-xs text-gray-600 mt-1">{pestana === "yo"
+                ? "Tomas marcadas en la app como tomadas, hasta ayer. Una toma sin marcar no quiere decir que no se tomara."
+                : "Tomas que alguien marcó en la app como dadas, hasta ayer. Una toma sin marcar no quiere decir que no se diera."}</p>}
             </Apartado>
           )}
 
-          {(personal || incluir.mediciones) && (
+          {(pestana === "otros" || incluir.mediciones) && (
             <Apartado titulo={personal ? "Mediciones" : `Mediciones${personaInforme !== "Mi familiar" ? ` de ${personaInforme}` : ""}`}>
               {medicionesPeriodo.length === 0 ? <p className="text-gray-600">No hay mediciones apuntadas en este período.</p> : (
                 <>
@@ -393,7 +417,7 @@ export default function InformePage() {
             </Apartado>
           )}
 
-          {!personal && incluir.citas && (
+          {conMedicacion && incluir.citas && (
             <Apartado titulo="Citas">
               {citasPeriodo.length === 0 && proximas.length === 0 ? <p className="text-gray-600">No hay citas apuntadas.</p> : (
                 <ul className="space-y-1">
