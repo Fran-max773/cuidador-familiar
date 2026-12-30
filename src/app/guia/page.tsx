@@ -129,6 +129,7 @@ const secciones = [
     descripcion:
       "Un asistente de inteligencia artificial disponible siempre para preguntarle lo que necesites sobre el cuidado.",
     tips: [
+      "También llegas desde «Qué hago» → «Otra situación»: debajo de la respuesta, «Seguir hablándolo»",
       "Puedes pedirle frases concretas para hablar con tu familiar",
       "Te orienta en situaciones difíciles, pero no sustituye al médico",
       "El historial del chat no se guarda entre sesiones",

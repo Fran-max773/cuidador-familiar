@@ -1,6 +1,8 @@
 "use client";
 import { useState, useRef } from "react";
-import { Send, Sparkles, AlertCircle, RotateCcw, Mic, MicOff, Square } from "lucide-react";
+import Link from "next/link";
+import { Send, Sparkles, AlertCircle, RotateCcw, Mic, MicOff, Square, MessageCircle } from "lucide-react";
+import { CLAVE_CHAT_CONTINUAR } from "@/components/asistente/ChatInterface";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { cn } from "@/lib/utils";
@@ -219,6 +221,22 @@ export function OtraSituacion() {
               <div className="bg-sage-50 rounded-xl p-4 text-gray-800 leading-relaxed text-base whitespace-pre-wrap">
                 {respuesta}
               </div>
+
+              {/* Seguir la conversación en el Asistente IA, con la pregunta y la respuesta ya puestas */}
+              <Link
+                href="/asistente"
+                onClick={() => {
+                  try {
+                    sessionStorage.setItem(CLAVE_CHAT_CONTINUAR, JSON.stringify({ pregunta: texto.trim(), respuesta }));
+                  } catch { /* sin almacenamiento: abre el asistente vacío */ }
+                }}
+                className="flex items-center justify-center gap-2 w-full min-h-[48px] px-4 py-3 rounded-xl border-2 border-sage-300 bg-white text-sage-700 font-semibold hover:bg-sage-50 transition-colors"
+              >
+                <MessageCircle size={18} /> Seguir hablándolo
+              </Link>
+              <p className="-mt-2 text-sm text-gray-500 text-center leading-relaxed">
+                Para repreguntar o contar más. Se abre el Asistente IA con esta conversación.
+              </p>
 
               <Card className="bg-amber-50 border-amber-200">
                 <div className="flex gap-3">

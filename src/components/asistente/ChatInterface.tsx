@@ -7,6 +7,9 @@ import { cn } from "@/lib/utils";
 const TEXTO_BIENVENIDA_DEFAULT =
   "Hola. Estoy aquí para ayudarte. Puedes preguntarme sobre situaciones del día a día: agitación, desorientación, medicación, cómo comunicarte mejor… Cuéntame qué está pasando.";
 
+// Conversación que llega desde «Qué hago» → «Seguir hablándolo» (sessionStorage, se borra al leerla)
+export const CLAVE_CHAT_CONTINUAR = "cf_chat_continuar";
+
 interface Props {
   endpoint?: string;
   mensajeInicial?: string;
@@ -24,6 +27,25 @@ export function ChatInterface({ endpoint = "/api/chat", mensajeInicial }: Props)
   const [input, setInput]       = useState("");
   const [cargando, setCargando] = useState(false);
   const scrollAreaRef = useRef<HTMLDivElement>(null);
+
+  // En useEffect (no en el estado inicial) para no descuadrar el render del servidor.
+  // Sin poner el cursor en la caja: en el móvil abriría el teclado y taparía la respuesta.
+  useEffect(() => {
+    if (endpoint !== "/api/chat") return;
+    try {
+      const guardada = sessionStorage.getItem(CLAVE_CHAT_CONTINUAR);
+      if (!guardada) return;
+      sessionStorage.removeItem(CLAVE_CHAT_CONTINUAR);
+      const { pregunta, respuesta } = JSON.parse(guardada) as { pregunta?: string; respuesta?: string };
+      if (!pregunta || !respuesta) return;
+      const ahora = new Date().toISOString();
+      setMensajes([
+        { id: "bienvenida", rol: "asistente", texto: "Seguimos con lo que me contaste en «Qué hago». Puedes preguntarme más o contarme cómo va.", timestamp: ahora },
+        { id: "previa-u", rol: "usuario", texto: pregunta, timestamp: ahora },
+        { id: "previa-a", rol: "asistente", texto: respuesta, timestamp: ahora },
+      ]);
+    } catch { /* si falla, se queda la bienvenida de siempre */ }
+  }, [endpoint]);
 
   useEffect(() => {
     const el = scrollAreaRef.current;

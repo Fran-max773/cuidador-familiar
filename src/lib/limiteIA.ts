@@ -4,7 +4,7 @@
 // en el proyecto de OpenAI (5 US$/mes).
 import { NextRequest } from "next/server";
 
-const MAX_POR_DIA = 40;
+const MAX_POR_DIA = 25; // 40 hasta el 30-dic-2026; un cuidador real rara vez pasa de 10-15 al día
 const cuentas = new Map<string, { dia: string; n: number }>();
 
 export function superaLimite(req: NextRequest): boolean {

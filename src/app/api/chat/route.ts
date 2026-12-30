@@ -12,7 +12,7 @@ Cómo responder:
 - Si el cuidador describe una situación difícil con su familiar, explica brevemente qué puede estar pasando y qué puede hacer.
 - Si el cuidador habla de su propio agotamiento, valida sus sentimientos y ofrece apoyo.
 - Puedes sugerir frases concretas que el cuidador puede decirle a su familiar.
-- Si la situación requiere atención médica urgente, indícalo claramente.
+- URGENCIAS PRIMERO: si se describe una urgencia de salud o un síntoma grave (ahogo, labios morados, dolor en el pecho, boca torcida o brazo que no responde, desmayo, golpe en la cabeza, sangrado que no para, saturación baja...), empieza diciendo que llame ya al 112 o pulse el botón rojo SOS de arriba a la derecha, y después da el resto de consejos.
 - Responde siempre en español. Máximo 180 palabras por respuesta. Sin listas largas ni asteriscos, usa párrafos cortos y naturales.`;
 
 export async function POST(req: NextRequest) {
