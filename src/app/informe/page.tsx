@@ -185,6 +185,24 @@ export default function InformePage() {
   const nombreHoja = pestana === "yo" ? (nombrePropio.trim() || (quien.yo !== "Yo" ? quien.yo : "")) : personaInforme;
   const medicionesPeriodo = mediciones.filter((m) =>
     pestanaDe(m, quien) === pestana && (pestana !== "otros" || m.persona === otroActivo) && m.fecha >= desde && m.fecha <= hoy);
+  // Aviso «¿buscas otras mediciones?»: si en esta pestaña hay pocas (0-2) en el período y otra persona tiene más,
+  // se dice dónde están (aviso de Fran 30-dic: preparaba su informe en la pestaña de su madre y solo veía una).
+  const sugerida = (() => {
+    const aqui = medicionesPeriodo.length;
+    if (aqui > 2) return null;
+    const cuenta = new Map<string, { pestana: Pestana; persona: string | null; n: number }>();
+    for (const m of mediciones) {
+      if (m.fecha < desde || m.fecha > hoy) continue;
+      const t = pestanaDe(m, quien);
+      const persona = t === "otros" ? m.persona : null;
+      if (t === pestana && (t !== "otros" || persona === otroActivo)) continue;
+      const k = `${t}|${persona ?? ""}`;
+      const c = cuenta.get(k) ?? { pestana: t, persona, n: 0 };
+      c.n += 1; cuenta.set(k, c);
+    }
+    const mejor = Array.from(cuenta.values()).sort((x, y) => y.n - x.n)[0];
+    return mejor && mejor.n > aqui ? mejor : null;
+  })();
   // Clave fija de la persona del informe: «Yo» sigue siendo «Yo» al entrar en un grupo (revisión de código 30-dic)
   const claveInforme = pestana === "cuidada" ? CLAVE_CUIDADA : pestana === "yo" ? CLAVE_YO : otroActivo ?? "";
   const sinPersona = personal && !claveInforme; // «Otros» sin nadie: no hay dónde guardar preguntas
@@ -250,6 +268,22 @@ export default function InformePage() {
             </p>
           )}
         </div>
+        {sugerida && (
+          <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-amber-900" role="status">
+            <p className="text-sm leading-relaxed">
+              {sugerida.pestana === "yo"
+                ? `Tienes ${sugerida.n} ${sugerida.n === 1 ? "medición tuya" : "mediciones tuyas"} en este período. Salen en tu informe, no en este.`
+                : `Hay ${sugerida.n} ${sugerida.n === 1 ? "medición" : "mediciones"} de ${sugerida.pestana === "cuidada" ? quien.familiar : sugerida.persona} en este período. Salen en su informe, no en este.`}
+            </p>
+            <button
+              type="button"
+              onClick={() => { setPestana(sugerida.pestana); if (sugerida.persona) setOtro(sugerida.persona); }}
+              className="mt-2 min-h-[44px] px-4 rounded-xl bg-white border border-amber-400 font-semibold text-amber-900 hover:bg-amber-100"
+            >
+              {sugerida.pestana === "yo" ? "Ver mi informe" : `Ver el informe de ${sugerida.pestana === "cuidada" ? quien.familiar : sugerida.persona}`}
+            </button>
+          </div>
+        )}
         {pestana === "yo" && (
           <label className="block text-sm font-medium text-gray-700">
             Tu nombre en la hoja <span className="font-normal text-gray-500">(opcional)</span>
