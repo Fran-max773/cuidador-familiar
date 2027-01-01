@@ -16,6 +16,12 @@ import { ParaElMedico } from "@/components/mediciones/ParaElMedico";
 import { ModalRangos } from "@/components/mediciones/ModalRangos";
 import { TIPOS_MEDICION, ORDEN_TIPOS } from "@/lib/mediciones";
 import { formatearFecha, fechaLocal } from "@/lib/utils";
+import { useMedicacionTodas } from "@/hooks/useMedicacionTodas";
+import { duenoDe, miNombreEnEsteMovil, PARA_CUIDADA, PARA_YO } from "@/lib/paraQuien";
+import { calcularTramos, cambiosMedicacion, cambiosEntre, hayComparacion, inicioGrafico, pastillasRepetidas } from "@/lib/tramosMedicacion";
+import { TramosMedicacion } from "@/components/mediciones/TramosMedicacion";
+import { SeparadorCambio } from "@/components/mediciones/SeparadorCambio";
+import { AvisoRepetidas } from "@/components/mediciones/AvisoRepetidas";
 import type { Medicion, PerfilFamiliar, TipoMedicion } from "@/types";
 
 const TODAS = "__todas__";
@@ -38,7 +44,11 @@ export default function MedicionesPage() {
   const [otro, setOtro] = useState<string | null>(null);
   const [perfilNombre, setPerfilNombre] = useState("");
   const miembros = useMiembros();
+  // Medicación entera, para marcar sus cambios en el gráfico y en la lista (1-ene-2027)
+  const { meds: todasMeds, error: errorMeds, terminarEl } = useMedicacionTodas();
+  const [miNombre, setMiNombre] = useState<string | null>(null);
   useEffect(() => {
+    setMiNombre(miNombreEnEsteMovil());
     try { setPerfilNombre((JSON.parse(localStorage.getItem("cf_perfil") ?? "null") as PerfilFamiliar | null)?.nombre?.trim() ?? ""); } catch { /* ignorar */ }
     const p = new URLSearchParams(window.location.search).get("pestana");
     if (p === "yo" || p === "otros") setPestana(p);
@@ -76,6 +86,17 @@ export default function MedicionesPage() {
   const enPestana = enPeriodo.filter((m) => dePestana.includes(m));
   const filtradas = enPestana.filter((m) => tipoActivo === TODAS || m.tipo === tipoActivo);
   const nombreGrafico = pestana === "yo" ? "Tú" : personaPestana;
+
+  // Cambios de medicación de la persona de la pestaña («Otros» no tiene medicación en la app)
+  const duenoPestana = pestana === "cuidada" ? PARA_CUIDADA : pestana === "yo" ? PARA_YO : null;
+  const medsPestana = duenoPestana === null ? [] : todasMeds.filter((m) => duenoDe(m.para, miNombre) === duenoPestana);
+  const hoy = fechaLocal();
+  const primeraFecha = (l: Medicion[]) => l.reduce((min, m) => (m.fecha < min ? m.fecha : min), hoy);
+  const delTipo = tipoActivo === TODAS ? [] : enPestana.filter((m) => m.tipo === tipoActivo);
+  const tramos = tipoActivo === TODAS || !medsPestana.length ? [] : calcularTramos(medsPestana, delTipo.filter((m) => m.fecha >= inicioGrafico(delTipo, hoy)), inicioGrafico(delTipo, hoy), hoy);
+  const cambiosGrafico = tramos.slice(1).map((t) => t.cambio!);
+  const cambiosLista = medsPestana.length && filtradas.length ? cambiosMedicacion(medsPestana, primeraFecha(filtradas), hoy) : [];
+  const repetidas = pastillasRepetidas(tramos);
 
   return (
     <div className="space-y-5 pb-6">
@@ -154,9 +175,16 @@ export default function MedicionesPage() {
 
           <Card className={vista === "tabla" ? "print:hidden" : ""}>
             {tipoActivo === TODAS ? (
-              <p className="text-sm text-gray-400 text-center py-4">
-                Pulsa un tipo (por ejemplo, Tensión) para ver su gráfico.
-              </p>
+              <>
+                <p className="text-sm text-gray-400 text-center py-4">
+                  Pulsa un tipo (por ejemplo, Tensión) para ver su gráfico.
+                </p>
+                {cambiosLista.length > 0 && (
+                  <p className="text-sm text-sky-900 text-center -mt-2 pb-2">
+                    💊 Hay {cambiosLista.length} {cambiosLista.length === 1 ? "cambio" : "cambios"} de medicación en este período: pulsa un tipo para ver las cifras de cada etapa.
+                  </p>
+                )}
+              </>
             ) : (
               <>
                 <p className="text-sm font-medium text-gray-600 mb-2 text-center">
@@ -164,16 +192,30 @@ export default function MedicionesPage() {
                 </p>
                 <GraficoMedicion
                   tipo={tipoActivo}
-                  mediciones={enPestana.filter((m) => m.tipo === tipoActivo)}
+                  mediciones={delTipo}
+                  cambios={cambiosGrafico}
                 />
               </>
             )}
+            {errorMeds && duenoPestana !== null && (
+              <p className="text-xs text-gray-500 text-center mt-2">No se ha podido cargar la medicación, así que sus cambios no salen en el gráfico.</p>
+            )}
           </Card>
+
+          {tipoActivo !== TODAS && (hayComparacion(tramos) || repetidas.length > 0) && (
+            <Card>
+              <h2 className="text-base font-semibold text-gray-800 mb-1">{TIPOS_MEDICION[tipoActivo].corta} en cada etapa de la medicación</h2>
+              <p className="text-sm text-gray-600 mb-3">Cada vez que {pestana === "yo" ? "empiezas o dejas una pastilla, o cambias su dosis" : "se empieza o se deja una pastilla, o cambia su dosis"}, empieza una etapa nueva.</p>
+              <AvisoRepetidas repetidas={repetidas} propias={pestana === "yo"} onTerminar={terminarEl} />
+              <TramosMedicacion tramos={tramos} tipo={tipoActivo} hoy={hoy} propias={pestana === "yo"} />
+            </Card>
+          )}
 
           {vista === "tabla" ? (
             <div className="space-y-4">
               <TablaMediciones
                 mediciones={filtradas}
+                cambios={cambiosLista}
                 claveDe={clave}
                 onEditar={(m) => { setEditando(m); setModalAbierto(true); }}
                 onEliminar={(m) => eliminar(m.id)}
@@ -189,8 +231,11 @@ export default function MedicionesPage() {
           ) : (
           <div className="space-y-4">
             {filtradas.length === 0 && <p className="text-gray-400 text-center py-6">No hay mediciones en este período.</p>}
-            {agruparPorFecha(filtradas).map(([fecha, lista]) => (
+            {agruparPorFecha(filtradas).map(([fecha, lista], i, grupos) => (
               <div key={fecha}>
+                {i > 0 && cambiosEntre(cambiosLista, grupos[i - 1][0], fecha).map((c) => (
+                  <div key={c.fecha} className="mb-4"><SeparadorCambio cambio={c} /></div>
+                ))}
                 <p className="text-sm font-medium text-gray-500 first-letter:uppercase mb-2">{formatearFecha(fecha)}</p>
                 <div className="space-y-2">
                   {lista.map((m) => (

@@ -14,6 +14,7 @@ function haceNDiasStr(n: number) {
   return fechaLocal(d);
 }
 function clave(fecha: string, hora: string) { return `${fecha}_${hora}`; }
+function mananaStr() { const d = new Date(); d.setDate(d.getDate() + 1); return fechaLocal(d); }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function fromDb(r: any): Medicacion {
@@ -48,7 +49,7 @@ export function useMedicacion() {
         .from("medicaciones")
         .select("*")
         .eq("grupo_id", sesion.grupoId)
-        .lte("fecha_inicio", hoy)
+        .lte("fecha_inicio", mananaStr()) // también lo que empieza mañana (cambio de dosis con tomas ya marcadas hoy)
         .gte("fecha_fin", haceNDiasStr(60)); // carga últimos 60 días para corrección
       if (error) { avisarFalloGrupo(error); return; }
       setMedicacionesRemoto((data ?? []).map(fromDb));
@@ -86,8 +87,13 @@ export function useMedicacion() {
 
   // Todos los cargados (últimos 3 días + hoy) → panel de corrección
   const medicacionesRecientes = sesion
-    ? medicacionesRemoto
+    ? medicacionesRemoto.filter((m) => m.fechaInicio <= hoy)
     : medicacionesLocal.filter((m) => m.fechaFin >= haceNDiasStr(60) && m.fechaInicio <= hoy);
+
+  // Pautas que empiezan mañana: al cambiar la dosis o las horas con tomas ya marcadas hoy, la nueva empieza mañana
+  // y no se veía en Hoy; se volvía a editar y salía duplicada (revisión de código 1-ene-2027)
+  const manana = mananaStr();
+  const empiezanManana = (sesion ? medicacionesRemoto : medicacionesLocal).filter((m) => m.fechaInicio === manana);
 
   // ── Helpers de toma ────────────────────────────────────────────────────────
   const tomadaEn = (m: Medicacion, fecha: string, hora: string) =>
@@ -222,7 +228,7 @@ export function useMedicacion() {
   };
 
   return {
-    medicaciones, medicacionesRecientes,
+    medicaciones, medicacionesRecientes, empiezanManana,
     tomadaHoy, todasTomadas, tomadaEn,
     agregar, editar, toggleToma, toggleTomaDia, eliminar,
   };

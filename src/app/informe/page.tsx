@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { Printer } from "lucide-react";
 import { getSesion } from "@/hooks/useGrupo";
 import { supabase } from "@/lib/supabase";
@@ -20,6 +20,9 @@ import { useMiembros } from "@/hooks/useMiembros";
 import { PestanasPersona } from "@/components/mediciones/PestanasPersona";
 import { elegirPersonas, pestanaDe, nombresOtros, claveDe, CLAVE_CUIDADA, CLAVE_YO, type Pestana } from "@/lib/personasMedicion";
 import { duenoDe, miNombreEnEsteMovil, PARA_CUIDADA, PARA_YO } from "@/lib/paraQuien";
+import { calcularTramos, cambiosMedicacion, hayComparacion, inicioGrafico, textoCambio } from "@/lib/tramosMedicacion";
+import { GraficoMedicion } from "@/components/mediciones/GraficoMedicion";
+import { TramosMedicacion } from "@/components/mediciones/TramosMedicacion";
 import type { Cita, Medicacion, PerfilFamiliar, Tarea } from "@/types";
 
 // Informe para la cita (tanda 3, 28-dic-2026): una o dos hojas A4 para llevar al médico
@@ -221,12 +224,28 @@ export default function InformePage() {
   })();
   // Las 30 últimas: con 3 meses y dos tomas al día la tabla ocupaba varias hojas
   const filasVisibles = filasMediciones.slice(-MAX_FILAS_MEDICIONES);
+  // Cambios de medicación entre las filas de la tabla (revisión de uso: el médico tenía que cruzar las fechas a mano)
+  const cambiosTabla = conMedicacion && meds.length && filasVisibles.length
+    ? cambiosMedicacion(meds, filasVisibles[0][0].slice(0, 10), hoy) : [];
   // Tomas fuera de sus cifras de referencia (tensión, azúcar, saturación), de la más reciente a la más antigua
   const rangosInforme = rangosDe(rangos, claveInforme);
   const fueraDeRango = [...medicionesPeriodo]
     .sort((a, b) => `${b.fecha}${b.hora}`.localeCompare(`${a.fecha}${a.hora}`))
     .map((m) => ({ m, a: evaluarMedicion(m, rangosDe(rangos, claveDe(m, quien))) }))
     .filter((x) => x.a);
+
+  // Mediciones y cambios de medicación (1-ene-2027): por tipo, solo si hay mediciones en dos etapas o más
+  const comparaciones = conMedicacion && meds.length
+    ? tiposConDatos
+      .map((tipo) => {
+        // Desde la primera medición (como en /mediciones): un cambio anterior no se ve en el gráfico y su número 💊 despistaba
+        const del = medicionesPeriodo.filter((m) => m.tipo === tipo);
+        // …y desde el primer punto que se ve en el gráfico (solo enseña los 30 últimos)
+        const primera = inicioGrafico(del, hoy);
+        return { tipo, tramos: calcularTramos(meds, del.filter((m) => m.fecha >= primera), primera, hoy) };
+      })
+      .filter((x) => hayComparacion(x.tramos))
+    : [];
 
   const tomas = resumirTomas(meds, desde, hoy);
   const tomaAhora = tomas.filter((r) => r.activa);
@@ -403,6 +422,24 @@ export default function InformePage() {
             </Apartado>
           )}
 
+          {incluir.mediciones && comparaciones.length > 0 && (
+            <Apartado titulo="Mediciones y cambios de medicación">
+              <p className="text-xs text-gray-600 mb-2">Cada 💊 es un cambio de medicación (empezar, dejar o cambiar la dosis de una pastilla). Debajo, las cifras de cada etapa.</p>
+              {comparaciones.map(({ tipo, tramos }) => (
+                <div key={tipo} className="mb-4">
+                  <p className="font-semibold mb-1">{TIPOS_MEDICION[tipo].etiqueta} ({TIPOS_MEDICION[tipo].unidad})</p>
+                  <div className="break-inside-avoid">
+                    <GraficoMedicion tipo={tipo} mediciones={tramos.flatMap((t) => t.mediciones)} cambios={tramos.slice(1).map((t) => t.cambio!)} alto={180} />
+                  </div>
+                  <div className="mt-2">
+                    <TramosMedicacion tramos={tramos} tipo={tipo} hoy={hoy} propias={pestana === "yo"}
+                      diario={!personal && incluir.diario ? diario : undefined} conNotas enHoja />
+                  </div>
+                </div>
+              ))}
+            </Apartado>
+          )}
+
           {(pestana === "otros" || incluir.mediciones) && (
             <Apartado titulo={personal ? "Mediciones" : `Mediciones${personaInforme !== "Mi familiar" ? ` de ${personaInforme}` : ""}`}>
               {medicionesPeriodo.length === 0 ? <p className="text-gray-600">No hay mediciones apuntadas en este período.</p> : (
@@ -420,11 +457,18 @@ export default function InformePage() {
                       </tr>
                     </thead>
                     <tbody>
-                      {filasVisibles.map(([k, f]) => (
-                        <tr key={k} className="border-t border-gray-200">
+                      {filasVisibles.map(([k, f], i) => (
+                        <Fragment key={k}>
+                        {i > 0 && cambiosTabla.filter((c) => c.fecha > filasVisibles[i - 1][0].slice(0, 10) && c.fecha <= k.slice(0, 10)).map((c) => (
+                          <tr key={`cambio-${c.fecha}`} className="border-t border-gray-300">
+                            <td colSpan={tiposConDatos.length + 1} className="py-1 font-semibold text-sky-900">💊 Desde el {fechaCorta(c.fecha)}: {textoCambio(c)}</td>
+                          </tr>
+                        ))}
+                        <tr className="border-t border-gray-200">
                           <td className="py-1 pr-2 whitespace-nowrap">{fechaCorta(k.slice(0, 10))} {k.slice(11)}</td>
                           {tiposConDatos.map((t) => <td key={t} className="py-1 pr-2">{f[t] ?? "—"}</td>)}
                         </tr>
+                        </Fragment>
                       ))}
                     </tbody>
                   </table>
@@ -433,7 +477,7 @@ export default function InformePage() {
                   )}
                   {fueraDeRango.length > 0 && (
                     <div className="mt-3">
-                      <p className="font-semibold">Tomas que salieron altas o bajas ({fueraDeRango.length})</p>
+                      <p className="font-semibold">Mediciones que salieron altas o bajas ({fueraDeRango.length})</p>
                       <ul className="text-xs print:text-[9.5pt] space-y-0.5 mt-1">
                         {fueraDeRango.slice(0, MAX_FUERA).map(({ m, a }) => (
                           <li key={m.id}>{fechaCorta(m.fecha)} {m.hora} · {TIPOS_MEDICION[m.tipo].corta} <b>{formatearValor(m)}</b> {TIPOS_MEDICION[m.tipo].unidad} ({a!.marca.replace(/^[↑↓] /, "")}){m.notas ? ` · ${m.notas}` : ""}</li>

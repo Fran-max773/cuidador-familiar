@@ -1,9 +1,11 @@
 "use client";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import type { Medicion, TipoMedicion } from "@/types";
 import { TIPOS_MEDICION, ORDEN_TIPOS, formatearValor } from "@/lib/mediciones";
 import { cn } from "@/lib/utils";
 import { MarcaAviso } from "./MarcaAviso";
+import { SeparadorCambio } from "./SeparadorCambio";
+import { cambiosEntre, type CambioMedicacion } from "@/lib/tramosMedicacion";
 
 const dmy = (f: string) => f.split("-").reverse().join("/");
 const num = (n: number, dec: boolean) => n.toLocaleString("es-ES", { maximumFractionDigits: dec ? 1 : 0 });
@@ -117,8 +119,9 @@ function FilaDetalle({ fila, columnas, onEditar, onEliminar, claveDe }: {
   );
 }
 
-export function TablaMediciones({ mediciones, onEditar, onEliminar, claveDe }: {
+export function TablaMediciones({ mediciones, onEditar, onEliminar, claveDe, cambios = [] }: {
   mediciones: Medicion[]; onEditar: (m: Medicion) => void; onEliminar: (m: Medicion) => void; claveDe?: (m: Medicion) => string;
+  cambios?: CambioMedicacion[]; // cambios de medicación: una fila «💊 Desde el…» entre las mediciones de antes y las de después
 }) {
   const columnas = ORDEN_TIPOS.filter((t) => mediciones.some((m) => m.tipo === t));
   const filas = agrupar(mediciones);
@@ -136,7 +139,15 @@ export function TablaMediciones({ mediciones, onEditar, onEliminar, claveDe }: {
           </tr>
         </thead>
         <tbody>
-          {filas.map((f) => <FilaDetalle key={f.clave} fila={f} columnas={columnas} onEditar={onEditar} onEliminar={onEliminar} claveDe={claveDe} />)}
+          {filas.map((f, i) => (
+            <Fragment key={f.clave}>
+              {/* Filas de la más nueva a la más antigua: el cambio va debajo de la primera medición con la medicación nueva */}
+              {i > 0 && cambiosEntre(cambios, filas[i - 1].fecha, f.fecha).map((c) => (
+                <tr key={`cambio-${c.fecha}`}><td colSpan={columnas.length + 3} className="px-2 py-1.5"><SeparadorCambio cambio={c} /></td></tr>
+              ))}
+              <FilaDetalle fila={f} columnas={columnas} onEditar={onEditar} onEliminar={onEliminar} claveDe={claveDe} />
+            </Fragment>
+          ))}
         </tbody>
       </table>
     </div>

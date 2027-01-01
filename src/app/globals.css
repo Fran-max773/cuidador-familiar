@@ -74,3 +74,6 @@
     padding-right: env(safe-area-inset-right, 0);
   }
 }
+
+/* Al imprimir no debe salir la etiqueta flotante del gráfico si se había tocado un punto (1-ene-2027) */
+@media print { .grafico-medicion .recharts-tooltip-wrapper { display: none !important; } }

@@ -126,7 +126,7 @@ const COLOR_BLOQUE = (dueno: string) =>
   dueno === PARA_CUIDADA ? "bg-sage-100 border-sage-300" : dueno === PARA_YO ? "bg-sky-100 border-sky-300" : "bg-beige-100 border-beige-300";
 
 export function MedicacionSection({ abierta, onAlternar, onUrgente }: PropsPlegable) {
-  const { medicaciones, medicacionesRecientes, tomadaHoy, todasTomadas, tomadaEn,
+  const { medicaciones, medicacionesRecientes, empiezanManana, tomadaHoy, todasTomadas, tomadaEn,
           agregar, editar, toggleToma, toggleTomaDia, eliminar } = useMedicacion();
 
   const [modalAbierto, setModalAbierto] = useState(false);
@@ -170,7 +170,14 @@ export function MedicacionSection({ abierta, onAlternar, onUrgente }: PropsPlega
     setModalAbierto(true);
   };
 
-  const abrirEdicion = (med: Medicacion) => {
+  // La pauta que sigue a esta desde mañana (mismo nombre y dueño), si la hay
+  const siguienteDe = (med: Medicacion) => med.fechaFin === hoyStr
+    ? empiezanManana.find((m) => m.nombre.trim().toLowerCase() === med.nombre.trim().toLowerCase() && (m.para ?? "") === (med.para ?? ""))
+    : undefined;
+
+  const abrirEdicion = (medHoy: Medicacion) => {
+    // Si ya hay pauta nueva desde mañana, se edita esa (editar la de hoy crearía otra nueva duplicada)
+    const med = siguienteDe(medHoy) ?? medHoy;
     setEditandoId(med.id);
     setMedOriginal(med);
     setPara(med.para ?? PARA_CUIDADA);
@@ -192,13 +199,19 @@ export function MedicacionSection({ abierta, onAlternar, onUrgente }: PropsPlega
 
   const aplicarAtajo = (horasAtajo: string[]) => setHoras([...horasAtajo]);
 
-  // ¿Se están cambiando las horas de un medicamento que empezó antes de hoy?
-  const cambiaPauta = !!medOriginal && medOriginal.fechaInicio < hoyStr &&
+  // ¿Se están cambiando las horas o la dosis de un medicamento que empezó antes de hoy?
+  // La dosis también abre una pauta nueva (1-ene-2027, pedido por Fran): si se sobrescribía, el historial
+  // decía «20 mg» también en los días de 10 mg y no se podían comparar las mediciones de cada dosis.
+  const cambiaHoras = !!medOriginal && medOriginal.fechaInicio < hoyStr &&
     Array.from(new Set(horas)).sort().join(",") !== [...medOriginal.horas].sort().join(",");
-  // ¿Hay tomas de hoy marcadas con horas que ya no estarán? Entonces el horario nuevo empieza mañana
-  // (si empezara hoy, esas tomas desaparecerían del historial).
+  // Sin distinguir mayúsculas ni espacios: «10mg» → «10 mg» no es un cambio de dosis (revisión de código)
+  const normDosis = (t: string | undefined) => (t ?? "").toLowerCase().replace(/\s+/g, "");
+  const cambiaDosis = !!medOriginal && medOriginal.fechaInicio < hoyStr && normDosis(dosis) !== normDosis(medOriginal.dosis);
+  const cambiaPauta = cambiaHoras || cambiaDosis;
+  // ¿Hay tomas de hoy marcadas que no pasarían a la pauta nueva? Entonces la nueva empieza mañana
+  // (si empezara hoy, esas tomas desaparecerían del historial). Con otra dosis, ninguna pasa: se dieron con la de antes.
   const tomasHoyQueSeQuitan = cambiaPauta && medOriginal
-    ? medOriginal.completadasEn.filter((k) => k.startsWith(`${hoyStr}_`) && !horas.includes(k.split("_")[1]))
+    ? medOriginal.completadasEn.filter((k) => k.startsWith(`${hoyStr}_`) && (cambiaDosis || !horas.includes(k.split("_")[1])))
     : [];
   const empiezaManana = tomasHoyQueSeQuitan.length > 0;
 
@@ -239,10 +252,10 @@ export function MedicacionSection({ abierta, onAlternar, onUrgente }: PropsPlega
         fechaInicio: medOriginal.fechaInicio, fechaFin, tomasInfo: actual.tomasInfo, para,
       };
       if (cambiaPauta) {
-        // Cambian las horas de un medicamento que ya venía de antes: la pauta antigua se cierra (su historial
+        // Cambian las horas o la dosis de un medicamento que ya venía de antes: la pauta antigua se cierra (su historial
         // se queda con sus horas) y la nueva empieza hoy con las tomas ya marcadas hoy que coinciden.
         // Si hoy hay tomas de horas que se quitan, la antigua llega hasta hoy y la nueva empieza mañana.
-        const hayQuitadas = actual.completadasEn.some((k) => k.startsWith(`${hoyStr}_`) && !horasOrdenadas.includes(k.split("_")[1]));
+        const hayQuitadas = actual.completadasEn.some((k) => k.startsWith(`${hoyStr}_`) && (cambiaDosis || !horasOrdenadas.includes(k.split("_")[1])));
         const manana = sumarDias(hoyStr, 1);
         const inicioNueva = hayQuitadas ? manana : hoyStr;
         const delDiaDeHoy = hayQuitadas ? [] : actual.completadasEn
@@ -394,6 +407,11 @@ export function MedicacionSection({ abierta, onAlternar, onUrgente }: PropsPlega
                     <div className="flex items-center gap-2 flex-wrap mt-0.5">
                       {med.dosis && (
                         <span className="text-sm text-gray-500">{med.dosis}</span>
+                      )}
+                      {siguienteDe(med) && (
+                        <span className="text-xs font-medium text-sky-800 bg-sky-50 px-2 py-0.5 rounded-full">
+                          Desde mañana: {siguienteDe(med)!.dosis || "sin dosis"} · {siguienteDe(med)!.horas.join(", ")}
+                        </span>
                       )}
                       {restantes > 0 && (
                         <span className="inline-flex items-center gap-1 whitespace-nowrap text-xs text-sage-600 bg-sage-50 px-2 py-0.5 rounded-full">
@@ -733,7 +751,11 @@ export function MedicacionSection({ abierta, onAlternar, onUrgente }: PropsPlega
 
           {cambiaPauta && (
             <p className="text-sm text-sky-800 bg-sky-50 border border-sky-200 rounded-xl px-3 py-2 -mt-2">
-              {empiezaManana
+              {cambiaDosis
+                ? (empiezaManana
+                  ? "Hoy ya has marcado tomas con la dosis de antes, así que la dosis nueva empezará mañana. Los días anteriores seguirán con la dosis de antes, para poder comparar."
+                  : "La dosis nueva empieza hoy. Los días anteriores seguirán con la dosis de antes, para poder comparar las mediciones de cada dosis.")
+                : empiezaManana
                 ? "Hoy ya has marcado tomas con el horario de antes, así que el horario nuevo empezará mañana. Hoy y los días anteriores no cambian."
                 : "El horario nuevo empieza hoy. Lo apuntado en días anteriores no cambia. Las tomas de hoy con la misma hora se mantienen."}
             </p>
