@@ -19,8 +19,10 @@ import { useRangosMedicion } from "@/hooks/useRangosMedicion";
 import { useMiembros } from "@/hooks/useMiembros";
 import { PestanasPersona } from "@/components/mediciones/PestanasPersona";
 import { elegirPersonas, pestanaDe, nombresOtros, claveDe, CLAVE_CUIDADA, CLAVE_YO, type Pestana } from "@/lib/personasMedicion";
-import { duenoDe, miNombreEnEsteMovil, PARA_CUIDADA, PARA_YO } from "@/lib/paraQuien";
-import { calcularTramos, cambiosMedicacion, hayComparacion, inicioGrafico, textoCambio } from "@/lib/tramosMedicacion";
+import { duenoDe, miNombreEnEsteMovil, paraMio, PARA_CUIDADA, PARA_YO } from "@/lib/paraQuien";
+import { calcularTramos, cambiosMedicacion, hayComparacion, inicioGrafico, textoCambio, medicacionDelDia, textoDelDia, periodoMed } from "@/lib/tramosMedicacion";
+import { AvisoPasarAMias } from "@/components/mediciones/AvisoPasarAMias";
+import { guardarDuenoPastillas } from "@/hooks/useMedicacionTodas";
 import { GraficoMedicion } from "@/components/mediciones/GraficoMedicion";
 import { TramosMedicacion } from "@/components/mediciones/TramosMedicacion";
 import type { Cita, Medicacion, PerfilFamiliar, Tarea } from "@/types";
@@ -68,13 +70,14 @@ function FilaGrupo({ texto }: { texto: string }) {
   return <tr><td colSpan={3} className="pt-2 pb-0.5 text-xs font-semibold text-gray-700 uppercase tracking-wide">{texto}</td></tr>;
 }
 
-function FilaToma({ r, desde, propias }: { r: ResumenTomas; desde: string; propias?: boolean }) {
+function FilaToma({ r, hoy, propias }: { r: ResumenTomas; hoy: string; propias?: boolean }) {
+  // Siempre desde cuándo y, si ya terminó, hasta cuándo (pedido por Fran, 1-ene-2027: «del 22 nov al 11 dic»)
+  const periodo = periodoMed(r.med, hoy);
   return (
     <tr className="border-t border-gray-200 align-top">
       <td className="py-1.5 pr-2">
         <b>{r.med.nombre}</b>
-        {!r.activa && <span className="block text-xs text-gray-600">Retirado el {fechaCorta(r.med.fechaFin || r.hastaEn)}</span>}
-        {r.activa && r.desdeEn > desde && <span className="block text-xs text-gray-600">Desde el {fechaCorta(r.desdeEn)}</span>}
+        <span className="block text-xs text-gray-600">{periodo[0].toUpperCase() + periodo.slice(1)}</span>
       </td>
       <td className="py-1.5 pr-2">{r.med.dosis}{r.med.dosis ? " · " : ""}{r.med.horas.join(", ")}</td>
       <td className="py-1.5">
@@ -225,6 +228,18 @@ export default function InformePage() {
   // Las 30 últimas: con 3 meses y dos tomas al día la tabla ocupaba varias hojas
   const filasVisibles = filasMediciones.slice(-MAX_FILAS_MEDICIONES);
   // Cambios de medicación entre las filas de la tabla (revisión de uso: el médico tenía que cruzar las fechas a mano)
+  // Columna «Medicación ese día» (pedido por Fran, 1-ene-2027: ver qué se tomó el día de cada medición)
+  const conDelDia = conMedicacion && meds.length > 0;
+  // En «Yo» sin pastillas propias: ¿alguna de las de la persona cuidada es mía? (se apuntaron antes de poder elegir)
+  const medsCuidada = todasMeds.filter((m) => duenoDe(m.para, miNombre) === PARA_CUIDADA);
+  const ofrecerPasar = pestana === "yo" && !hayAlgoMio && medsCuidada.length > 0
+    && mediciones.some((m) => pestanaDe(m, quien) === "yo");
+  const pasarAMias = async (ids: string[]) => {
+    const para = paraMio(miNombre);
+    const ok = await guardarDuenoPastillas(ids, para);
+    if (ok) setMeds((p) => p.map((m) => (ids.includes(m.id) ? { ...m, para } : m)));
+    return ok;
+  };
   const cambiosTabla = conMedicacion && meds.length && filasVisibles.length
     ? cambiosMedicacion(meds, filasVisibles[0][0].slice(0, 10), hoy) : [];
   // Tomas fuera de sus cifras de referencia (tensión, azúcar, saturación), de la más reciente a la más antigua
@@ -302,6 +317,9 @@ export default function InformePage() {
               {sugerida.pestana === "yo" ? "Ver mi informe" : `Ver el informe de ${sugerida.pestana === "cuidada" ? quien.familiar : sugerida.persona}`}
             </button>
           </div>
+        )}
+        {ofrecerPasar && (
+          <AvisoPasarAMias meds={medsCuidada} cuidada={quien.familiar} hoy={hoy} onPasar={pasarAMias} />
         )}
         {pestana === "yo" && (
           <label className="block text-sm font-medium text-gray-700">
@@ -410,9 +428,9 @@ export default function InformePage() {
                   </thead>
                   <tbody>
                     {tomaAhora.length > 0 && yaNoToma.length > 0 && <FilaGrupo texto="Toma ahora" />}
-                    {tomaAhora.map((r) => <FilaToma key={r.med.id} r={r} desde={desde} propias={pestana === "yo"} />)}
+                    {tomaAhora.map((r) => <FilaToma key={r.med.id} r={r} hoy={hoy} propias={pestana === "yo"} />)}
                     {yaNoToma.length > 0 && <FilaGrupo texto="Ya no lo toma" />}
-                    {yaNoToma.map((r) => <FilaToma key={r.med.id} r={r} desde={desde} propias={pestana === "yo"} />)}
+                    {yaNoToma.map((r) => <FilaToma key={r.med.id} r={r} hoy={hoy} propias={pestana === "yo"} />)}
                   </tbody>
                 </table>
               )}
@@ -454,6 +472,7 @@ export default function InformePage() {
                       <tr className="text-gray-600">
                         <th className="py-1 pr-2">Día y hora</th>
                         {tiposConDatos.map((t) => <th key={t} className="py-1 pr-2">{TIPOS_MEDICION[t].corta}</th>)}
+                        {conDelDia && <th className="py-1">Medicación ese día</th>}
                       </tr>
                     </thead>
                     <tbody>
@@ -461,12 +480,13 @@ export default function InformePage() {
                         <Fragment key={k}>
                         {i > 0 && cambiosTabla.filter((c) => c.fecha > filasVisibles[i - 1][0].slice(0, 10) && c.fecha <= k.slice(0, 10)).map((c) => (
                           <tr key={`cambio-${c.fecha}`} className="border-t border-gray-300">
-                            <td colSpan={tiposConDatos.length + 1} className="py-1 font-semibold text-sky-900">💊 Desde el {fechaCorta(c.fecha)}: {textoCambio(c)}</td>
+                            <td colSpan={tiposConDatos.length + 1 + (conDelDia ? 1 : 0)} className="py-1 font-semibold text-sky-900">💊 Desde el {fechaCorta(c.fecha)}: {textoCambio(c)}</td>
                           </tr>
                         ))}
                         <tr className="border-t border-gray-200">
                           <td className="py-1 pr-2 whitespace-nowrap">{fechaCorta(k.slice(0, 10))} {k.slice(11)}</td>
                           {tiposConDatos.map((t) => <td key={t} className="py-1 pr-2">{f[t] ?? "—"}</td>)}
+                          {conDelDia && <td className="py-1">{textoDelDia(medicacionDelDia(meds, k.slice(0, 10)))}</td>}
                         </tr>
                         </Fragment>
                       ))}

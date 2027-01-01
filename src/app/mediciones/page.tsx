@@ -17,8 +17,9 @@ import { ModalRangos } from "@/components/mediciones/ModalRangos";
 import { TIPOS_MEDICION, ORDEN_TIPOS } from "@/lib/mediciones";
 import { formatearFecha, fechaLocal } from "@/lib/utils";
 import { useMedicacionTodas } from "@/hooks/useMedicacionTodas";
-import { duenoDe, miNombreEnEsteMovil, PARA_CUIDADA, PARA_YO } from "@/lib/paraQuien";
-import { calcularTramos, cambiosMedicacion, cambiosEntre, hayComparacion, inicioGrafico, pastillasRepetidas } from "@/lib/tramosMedicacion";
+import { duenoDe, miNombreEnEsteMovil, paraMio, PARA_CUIDADA, PARA_YO } from "@/lib/paraQuien";
+import { calcularTramos, cambiosMedicacion, cambiosEntre, hayComparacion, inicioGrafico, pastillasRepetidas, medicacionDelDia, textoDelDia } from "@/lib/tramosMedicacion";
+import { AvisoPasarAMias } from "@/components/mediciones/AvisoPasarAMias";
 import { TramosMedicacion } from "@/components/mediciones/TramosMedicacion";
 import { SeparadorCambio } from "@/components/mediciones/SeparadorCambio";
 import { AvisoRepetidas } from "@/components/mediciones/AvisoRepetidas";
@@ -45,7 +46,7 @@ export default function MedicionesPage() {
   const [perfilNombre, setPerfilNombre] = useState("");
   const miembros = useMiembros();
   // Medicación entera, para marcar sus cambios en el gráfico y en la lista (1-ene-2027)
-  const { meds: todasMeds, error: errorMeds, terminarEl } = useMedicacionTodas();
+  const { meds: todasMeds, error: errorMeds, terminarEl, pasarA } = useMedicacionTodas();
   const [miNombre, setMiNombre] = useState<string | null>(null);
   useEffect(() => {
     setMiNombre(miNombreEnEsteMovil());
@@ -97,6 +98,12 @@ export default function MedicionesPage() {
   const cambiosGrafico = tramos.slice(1).map((t) => t.cambio!);
   const cambiosLista = medsPestana.length && filtradas.length ? cambiosMedicacion(medsPestana, primeraFecha(filtradas), hoy) : [];
   const repetidas = pastillasRepetidas(tramos);
+  // Medicación de cada día al lado de cada medición (1-ene-2027, pedido por Fran)
+  const delDia = medsPestana.length ? (fecha: string) => textoDelDia(medicacionDelDia(medsPestana, fecha)) : undefined;
+  // En «Yo» sin ninguna pastilla propia, pero con pastillas de la persona cuidada: preguntar si alguna es suya
+  const medsCuidada = todasMeds.filter((m) => duenoDe(m.para, miNombre) === PARA_CUIDADA);
+  const ofrecerPasar = pestana === "yo" && dePestana.length > 0 && medsCuidada.length > 0
+    && !todasMeds.some((m) => duenoDe(m.para, miNombre) === PARA_YO);
 
   return (
     <div className="space-y-5 pb-6">
@@ -114,6 +121,10 @@ export default function MedicionesPage() {
         otros={otros} otro={otroActivo} onOtro={(n) => { setOtro(n); setTipo(TODAS); }} />
 
       {error && <p className="text-sm text-red-600">{error}</p>}
+
+      {ofrecerPasar && (
+        <AvisoPasarAMias meds={medsCuidada} cuidada={quien.familiar} hoy={hoy} onPasar={(ids) => pasarA(ids, paraMio(miNombre))} />
+      )}
 
       {/* Nivel 2 de los avisos: lo que se repite, para enseñarlo al médico (no depende de los filtros) */}
       <ParaElMedico mediciones={dePestana} personas={quien} pestana={pestana} persona={pestana === "otros" ? otroActivo : null} />
@@ -216,6 +227,7 @@ export default function MedicionesPage() {
               <TablaMediciones
                 mediciones={filtradas}
                 cambios={cambiosLista}
+                delDia={delDia}
                 claveDe={clave}
                 onEditar={(m) => { setEditando(m); setModalAbierto(true); }}
                 onEliminar={(m) => eliminar(m.id)}
@@ -237,6 +249,7 @@ export default function MedicionesPage() {
                   <div key={c.fecha} className="mb-4"><SeparadorCambio cambio={c} /></div>
                 ))}
                 <p className="text-sm font-medium text-gray-500 first-letter:uppercase mb-2">{formatearFecha(fecha)}</p>
+                {delDia && <p className="text-sm text-sky-900 -mt-1 mb-2"><span aria-hidden>💊 </span>Ese día: {delDia(fecha)}</p>}
                 <div className="space-y-2">
                   {lista.map((m) => (
                     <div key={m.id}>

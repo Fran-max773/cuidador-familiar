@@ -16,6 +16,24 @@ const leerLocal = (): Medicacion[] => {
   catch { return []; }
 };
 
+/**
+ * Cambia de quién son varias pastillas (1-ene-2027): las apuntadas antes del camino B quedaron como de la persona
+ * cuidada aunque fueran del cuidador, y las ya terminadas no salen en Hoy para cambiarlas. Solo toca `para`.
+ * La usan /mediciones e /informe. Devuelve true si se guardó todo.
+ */
+export async function guardarDuenoPastillas(ids: string[], para: string): Promise<boolean> {
+  if (!ids.length) return true;
+  const sesion = getSesion();
+  if (!sesion) {
+    const v = leerLocal().map((m) => (ids.includes(m.id) ? { ...m, para } : m));
+    localStorage.setItem("cf_medicaciones", JSON.stringify(v));
+    return true;
+  }
+  const { error } = await supabase.from("medicaciones").update({ para }).in("id", ids).eq("grupo_id", sesion.grupoId);
+  if (error) { console.error("Error al cambiar de quién son las pastillas:", error); return false; }
+  return true;
+}
+
 export function useMedicacionTodas() {
   const [meds, setMeds] = useState<Medicacion[]>([]);
   const [error, setError] = useState(false);
@@ -51,5 +69,11 @@ export function useMedicacionTodas() {
     return true;
   };
 
-  return { meds, error, terminarEl };
+  const pasarA = async (ids: string[], para: string) => {
+    const ok = await guardarDuenoPastillas(ids, para);
+    if (ok) setMeds((p) => p.map((m) => (ids.includes(m.id) ? { ...m, para } : m)));
+    return ok;
+  };
+
+  return { meds, error, terminarEl, pasarA };
 }

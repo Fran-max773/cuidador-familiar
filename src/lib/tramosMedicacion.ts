@@ -149,3 +149,38 @@ export const repetidasEnTramo = (t: Tramo) => {
   for (const m of t.activas) vistos.set(normal(m.nombre), (vistos.get(normal(m.nombre)) ?? 0) + 1);
   return t.activas.filter((m, i, l) => (vistos.get(normal(m.nombre)) ?? 0) > 1 && l.findIndex((o) => normal(o.nombre) === normal(m.nombre)) === i).map((m) => m.nombre.trim());
 };
+
+// ── Medicación de cada día, al lado de cada medición (1-ene-2027, pedido por Fran: «ver qué tomé esos días») ──
+export interface TomaDelDia { m: Medicacion; marcadas: number; esperadas: number }
+
+export function medicacionDelDia(meds: Medicacion[], fecha: string): TomaDelDia[] {
+  return meds
+    .filter((m) => m.fechaInicio <= fecha && finEfectivo(m, meds) >= fecha)
+    .sort((a, b) => (a.nombre ?? "").localeCompare(b.nombre ?? "", "es"))
+    .map((m) => {
+      const hechas = new Set(m.completadasEn ?? []);
+      const horas = m.horas ?? [];
+      return { m, esperadas: horas.length, marcadas: horas.filter((h) => hechas.has(`${fecha}_${h}`)).length };
+    });
+}
+
+/** «Enalapril 20 mg ✓ · Amlodipino 5 mg (sin marcar)»; «—» si ese día no tocaba nada. */
+export function textoDelDia(lista: TomaDelDia[]): string {
+  if (!lista.length) return "—";
+  return lista.map((x) => `${etiquetaMed(x.m)}${x.esperadas === 0 ? ""
+    : x.marcadas === x.esperadas ? " ✓"
+    : x.marcadas === 0 ? " (sin marcar)"
+    : ` (${x.marcadas} de ${x.esperadas})`}`).join(" · ");
+}
+
+/** «del 22 nov al 11 dic» si ya terminó; «desde el 12 dic» si sigue. Con el año si no es el de hoy. */
+export function periodoMed(m: Medicacion, hoy: string): string {
+  const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+  const sinAno = (d: string) => `${Number(d.slice(8, 10))} ${MESES[Number(d.slice(5, 7)) - 1]}`;
+  const f = (d: string) => `${sinAno(d)}${d.slice(0, 4) !== hoy.slice(0, 4) ? ` de ${d.slice(0, 4)}` : ""}`;
+  const fin = m.fechaFin || "9999-12-31";
+  // El año una sola vez si las dos fechas son del mismo: «del 2 dic al 16 dic de 2026»
+  if (fin < hoy) return `del ${m.fechaInicio.slice(0, 4) === fin.slice(0, 4) ? sinAno(m.fechaInicio) : f(m.fechaInicio)} al ${f(fin)}`;
+  if (m.fechaInicio > hoy) return `desde el ${f(m.fechaInicio)} (aún no ha empezado)`;
+  return `desde el ${f(m.fechaInicio)}`;
+}

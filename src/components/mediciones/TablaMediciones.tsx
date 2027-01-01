@@ -64,8 +64,10 @@ export function ResumenMediciones({ mediciones }: { mediciones: Medicion[] }) {
   );
 }
 
-function FilaDetalle({ fila, columnas, onEditar, onEliminar, claveDe }: {
+function FilaDetalle({ fila, columnas, onEditar, onEliminar, claveDe, delDia, conPersona }: {
   fila: FilaTabla; columnas: TipoMedicion[]; onEditar: (m: Medicion) => void; onEliminar: (m: Medicion) => void; claveDe?: (m: Medicion) => string;
+  delDia?: (fecha: string) => string;
+  conPersona: boolean;
 }) {
   const [abierta, setAbierta] = useState(false);
   const [confirmar, setConfirmar] = useState<Medicion | null>(null);
@@ -74,7 +76,7 @@ function FilaDetalle({ fila, columnas, onEditar, onEliminar, claveDe }: {
     <>
       <tr className="border-t border-beige-100 align-top">
         <td className="px-3 py-2 whitespace-nowrap">{dmy(fila.fecha)}<br /><span className="text-gray-500">{fila.hora}</span></td>
-        <td className="px-3 py-2">{fila.persona}</td>
+        {conPersona && <td className="px-3 py-2">{fila.persona}</td>}
         {columnas.map((t) => (
           <td key={t} className="px-3 py-2 whitespace-nowrap font-semibold text-gray-800">
             {fila.porTipo[t]
@@ -82,6 +84,7 @@ function FilaDetalle({ fila, columnas, onEditar, onEliminar, claveDe }: {
               : <span className="text-gray-300 font-normal">–</span>}
           </td>
         ))}
+        {delDia && <td className="px-3 py-2 text-sm text-sky-900 min-w-[9rem]">{delDia(fila.fecha)}</td>}
         <td className="px-1 py-1 print:hidden">
           <button onClick={() => setAbierta((a) => !a)} aria-expanded={abierta}
             className="min-h-[44px] px-3 text-sm font-medium text-gray-600 hover:text-sage-600">
@@ -91,7 +94,7 @@ function FilaDetalle({ fila, columnas, onEditar, onEliminar, claveDe }: {
       </tr>
       {abierta && (
         <tr className="bg-beige-50 print:hidden">
-          <td colSpan={columnas.length + 3} className="px-3 py-3 space-y-2">
+          <td colSpan={columnas.length + 2 + (conPersona ? 1 : 0) + (delDia ? 1 : 0)} className="px-3 py-3 space-y-2">
             {notas.length === 0 && <p className="text-sm text-gray-500">Sin notas.</p>}
             {fila.todas.map((m) => (
               <div key={m.id} className="flex flex-wrap items-center gap-2 text-sm">
@@ -119,22 +122,27 @@ function FilaDetalle({ fila, columnas, onEditar, onEliminar, claveDe }: {
   );
 }
 
-export function TablaMediciones({ mediciones, onEditar, onEliminar, claveDe, cambios = [] }: {
+export function TablaMediciones({ mediciones, onEditar, onEliminar, claveDe, cambios = [], delDia }: {
   mediciones: Medicion[]; onEditar: (m: Medicion) => void; onEliminar: (m: Medicion) => void; claveDe?: (m: Medicion) => string;
   cambios?: CambioMedicacion[]; // cambios de medicación: una fila «💊 Desde el…» entre las mediciones de antes y las de después
+  delDia?: (fecha: string) => string; // columna «Medicación ese día» (1-ene-2027)
 }) {
   const columnas = ORDEN_TIPOS.filter((t) => mediciones.some((m) => m.tipo === t));
   const filas = agrupar(mediciones);
+  // Sin columna «Persona» si todas son de la misma (en «Yo» siempre decía «Yo» y empujaba la medicación fuera de la pantalla)
+  const conPersona = new Set(filas.map((f) => f.persona)).size > 1;
+  const ancho = columnas.length + 2 + (conPersona ? 1 : 0) + (delDia ? 1 : 0);
   if (!filas.length) return <p className="text-gray-400 text-center py-6">No hay mediciones en este período.</p>;
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-sm border border-beige-200 bg-white">
         <thead>
           <tr className="bg-beige-50 text-left text-gray-600">
-            <th className="px-3 py-2">Fecha</th><th className="px-3 py-2">Persona</th>
+            <th className="px-3 py-2">Fecha</th>{conPersona && <th className="px-3 py-2">Persona</th>}
             {columnas.map((t) => (
               <th key={t} className="px-3 py-2 whitespace-nowrap">{TIPOS_MEDICION[t].corta}<br /><span className="text-xs font-normal text-gray-400">{TIPOS_MEDICION[t].unidad}</span></th>
             ))}
+            {delDia && <th className="px-3 py-2">Medicación<br /><span className="text-xs font-normal text-gray-400">ese día</span></th>}
             <th className="print:hidden" />
           </tr>
         </thead>
@@ -143,9 +151,9 @@ export function TablaMediciones({ mediciones, onEditar, onEliminar, claveDe, cam
             <Fragment key={f.clave}>
               {/* Filas de la más nueva a la más antigua: el cambio va debajo de la primera medición con la medicación nueva */}
               {i > 0 && cambiosEntre(cambios, filas[i - 1].fecha, f.fecha).map((c) => (
-                <tr key={`cambio-${c.fecha}`}><td colSpan={columnas.length + 3} className="px-2 py-1.5"><SeparadorCambio cambio={c} /></td></tr>
+                <tr key={`cambio-${c.fecha}`}><td colSpan={ancho} className="px-2 py-1.5"><SeparadorCambio cambio={c} /></td></tr>
               ))}
-              <FilaDetalle fila={f} columnas={columnas} onEditar={onEditar} onEliminar={onEliminar} claveDe={claveDe} />
+              <FilaDetalle fila={f} columnas={columnas} onEditar={onEditar} onEliminar={onEliminar} claveDe={claveDe} delDia={delDia} conPersona={conPersona} />
             </Fragment>
           ))}
         </tbody>
